@@ -1,0 +1,549 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/utils/color_utils.dart';
+import '../../../../core/widgets/forum_badges.dart';
+import '../../../../core/widgets/responsive_body.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../feed/domain/models/forum_message.dart';
+import '../../../feed/presentation/providers/feed_provider.dart';
+import '../../../settings/presentation/providers/settings_provider.dart';
+import '../widgets/comment_tree_tile.dart';
+import '../widgets/reply_input_bar.dart';
+
+class PostDetailScreen extends ConsumerStatefulWidget {
+  final String messageId;
+
+  const PostDetailScreen({
+    super.key,
+    required this.messageId,
+  });
+
+  @override
+  ConsumerState<PostDetailScreen> createState() => _PostDetailScreenState();
+}
+
+class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
+  final TextEditingController _commentController = TextEditingController();
+  final FocusNode _commentFocusNode = FocusNode();
+  final Set<String> _collapsedCommentIds = {};
+  ForumComment? _replyingToComment;
+
+  @override
+  void dispose() {
+    _commentController.dispose();
+    _commentFocusNode.dispose();
+    super.dispose();
+  }
+
+  void _toggleCollapse(String commentId) {
+    setState(() {
+      if (_collapsedCommentIds.contains(commentId)) {
+        _collapsedCommentIds.remove(commentId);
+      } else {
+        _collapsedCommentIds.add(commentId);
+      }
+    });
+  }
+
+  void _startReply(ForumComment comment) {
+    setState(() {
+      _replyingToComment = comment;
+    });
+    _commentFocusNode.requestFocus();
+  }
+
+  Future<void> _deleteComment(ForumComment comment) async {
+    await ref.read(feedProvider.notifier).deleteComment(
+          messageId: widget.messageId,
+          commentId: comment.id,
+        );
+    setState(() {
+      if (_replyingToComment?.id == comment.id) {
+        _replyingToComment = null;
+      }
+    });
+  }
+
+  Future<void> _submitComment() async {
+    final text = _commentController.text.trim();
+    if (text.isEmpty) return;
+
+    final currentUser = ref.read(currentUserProvider);
+    final parentId = _replyingToComment?.id;
+
+    await ref.read(feedProvider.notifier).addComment(
+          messageId: widget.messageId,
+          author: currentUser.username,
+          authorId: currentUser.id,
+          text: text,
+          parentCommentId: parentId,
+        );
+
+    _commentController.clear();
+    setState(() {
+      if (parentId != null) {
+        _collapsedCommentIds.remove(parentId);
+      }
+      _replyingToComment = null;
+    });
+    _commentFocusNode.unfocus();
+  }
+
+  Future<void> _deletePost() async {
+    await ref.read(feedProvider.notifier).deleteMessage(widget.messageId);
+    if (mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final message = ref.watch(postByIdProvider(widget.messageId));
+    final strings = ref.watch(stringsProvider);
+    final currentUser = ref.watch(currentUserProvider);
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    if (message == null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(strings.postTitle)),
+        body: Center(child: Text(strings.postNotFound)),
+      );
+    }
+
+    final isAuthor = currentUser.owns(
+      authorId: message.authorId,
+      authorName: message.author,
+    );
+    final canDeletePost = currentUser.isAdmin || isAuthor;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          strings.postTitle,
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+        ),
+        actions: [
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert),
+            onSelected: (value) async {
+              if (value == 'delete' && canDeletePost) {
+                await _deletePost();
+              } else if (value == 'status' && currentUser.isAdmin) {
+                final nextStatus = await showStatusPickerDialog(
+                  context: context,
+                  currentStatus: message.status,
+                  strings: strings,
+                );
+                if (nextStatus != null) {
+                  await ref.read(feedProvider.notifier).updateMessageStatus(
+                        messageId: message.id,
+                        status: nextStatus,
+                      );
+                }
+              } else if (value == 'report' && !message.isReported) {
+                await ref.read(feedProvider.notifier).reportMessage(message.id);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(strings.reportSubmitted),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                }
+              }
+            },
+            itemBuilder: (context) {
+              final items = <PopupMenuEntry<String>>[];
+              if (currentUser.isAdmin) {
+                items.add(
+                  PopupMenuItem<String>(
+                    value: 'status',
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.sync_alt_rounded,
+                          color: Colors.deepOrange,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(strings.changeStatus),
+                      ],
+                    ),
+                  ),
+                );
+              }
+              if (canDeletePost) {
+                items.add(
+                  PopupMenuItem<String>(
+                    value: 'delete',
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.delete_outline_rounded,
+                          color: Colors.red,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          strings.delete,
+                          style: const TextStyle(
+                            color: Colors.red,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }
+              if (!isAuthor) {
+                items.add(
+                  PopupMenuItem<String>(
+                    value: 'report',
+                    enabled: !message.isReported,
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.flag_outlined,
+                          color: message.isReported
+                              ? Colors.grey
+                              : Colors.amber.shade800,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          message.isReported
+                              ? strings.reportedBadge
+                              : strings.reportContent,
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }
+              return items;
+            },
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: ResponsiveBody(
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 24),
+                children: [
+                  _PostHeaderSection(
+                    message: message,
+                    isDark: isDark,
+                    categoryLabel: strings.categoryLabel(message.category),
+                    statusLabel: strings.statusLabel(message.status),
+                    reportedLabel: strings.reportedBadge,
+                    upvoteTooltip: strings.upvoteTooltip,
+                    downvoteTooltip: strings.downvoteTooltip,
+                    onUpvote: () => ref
+                        .read(feedProvider.notifier)
+                        .voteMessage(messageId: message.id, vote: 1),
+                    onDownvote: () => ref
+                        .read(feedProvider.notifier)
+                        .voteMessage(messageId: message.id, vote: -1),
+                  ),
+                  const Divider(height: 1),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.forum_outlined, size: 18),
+                        const SizedBox(width: 8),
+                        Text(
+                          strings.commentsCount(message.totalCommentCount),
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (message.comments.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 48),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.chat_bubble_outline,
+                            size: 48,
+                            color: Colors.grey.withAlpha(120),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            strings.noCommentsYet,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: Colors.grey,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            strings.beFirstToComment,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: Colors.grey,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    ...message.comments.map(
+                      (comment) => CommentTreeTile(
+                        key: ValueKey(comment.id),
+                        comment: comment,
+                        collapsedIds: _collapsedCommentIds,
+                        onToggleCollapse: _toggleCollapse,
+                        onReplyTap: _startReply,
+                        onLikeTap: (c) => ref
+                            .read(feedProvider.notifier)
+                            .toggleCommentLike(
+                              messageId: message.id,
+                              commentId: c.id,
+                            ),
+                        onDeleteTap: _deleteComment,
+                        onReportTap: (c) async {
+                          await ref.read(feedProvider.notifier).reportComment(
+                                messageId: message.id,
+                                commentId: c.id,
+                              );
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(strings.reportSubmitted),
+                                duration: const Duration(seconds: 2),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          ReplyInputBar(
+            controller: _commentController,
+            focusNode: _commentFocusNode,
+            replyingTo: _replyingToComment,
+            onCancelReply: () {
+              setState(() {
+                _replyingToComment = null;
+              });
+            },
+            onSubmit: _submitComment,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PostHeaderSection extends StatelessWidget {
+  final ForumMessage message;
+  final bool isDark;
+  final String categoryLabel;
+  final String statusLabel;
+  final String reportedLabel;
+  final String upvoteTooltip;
+  final String downvoteTooltip;
+  final VoidCallback onUpvote;
+  final VoidCallback onDownvote;
+
+  const _PostHeaderSection({
+    required this.message,
+    required this.isDark,
+    required this.categoryLabel,
+    required this.statusLabel,
+    required this.reportedLabel,
+    required this.upvoteTooltip,
+    required this.downvoteTooltip,
+    required this.onUpvote,
+    required this.onDownvote,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final avatarColor =
+        parseHexColor(message.authorAvatar) ?? Colors.deepOrange;
+
+    return Padding(
+      padding: const EdgeInsets.all(16.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 13,
+                backgroundColor: avatarColor.withAlpha(40),
+                child: Text(
+                  message.author.isNotEmpty
+                      ? message.author[0].toUpperCase()
+                      : '?',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: avatarColor,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                message.author,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '• ${message.timeAgo}',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+                  ),
+                ),
+              ),
+              StatusBadge(status: message.status, label: statusLabel),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primary.withAlpha(24),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  categoryLabel,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+              ),
+              if (message.isReported)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.withAlpha(35),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    reportedLabel,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.amber.shade800,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            message.title,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.bold,
+              fontSize: 19,
+              height: 1.25,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            message.content,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: isDark ? Colors.grey.shade300 : Colors.grey.shade800,
+              fontSize: 15,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Container(
+                decoration: BoxDecoration(
+                  color: message.userVote != 0
+                      ? Colors.deepOrange.withAlpha(24)
+                      : (isDark ? Colors.grey.shade900 : Colors.grey.shade100),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: upvoteTooltip,
+                      constraints:
+                          const BoxConstraints(minWidth: 34, minHeight: 32),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      icon: Icon(
+                        message.userVote == 1
+                            ? Icons.arrow_upward_rounded
+                            : Icons.arrow_upward_outlined,
+                        size: 17,
+                        color: message.userVote == 1
+                            ? Colors.deepOrange
+                            : (isDark
+                                ? Colors.grey.shade400
+                                : Colors.grey.shade700),
+                      ),
+                      onPressed: onUpvote,
+                    ),
+                    Text(
+                      '${message.score}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: message.userVote == 1
+                            ? Colors.deepOrange
+                            : (message.userVote == -1
+                                ? Colors.indigo
+                                : (isDark
+                                    ? Colors.grey.shade300
+                                    : Colors.grey.shade800)),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: downvoteTooltip,
+                      constraints:
+                          const BoxConstraints(minWidth: 34, minHeight: 32),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      icon: Icon(
+                        message.userVote == -1
+                            ? Icons.arrow_downward_rounded
+                            : Icons.arrow_downward_outlined,
+                        size: 17,
+                        color: message.userVote == -1
+                            ? Colors.indigo
+                            : (isDark
+                                ? Colors.grey.shade400
+                                : Colors.grey.shade700),
+                      ),
+                      onPressed: onDownvote,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

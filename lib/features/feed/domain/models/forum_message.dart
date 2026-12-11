@@ -1,0 +1,251 @@
+import '../../../../core/utils/time_formatter.dart';
+
+class ForumCategories {
+  static const String all = 'Tümü';
+  static const String general = 'Genel';
+  static const List<String> postCategories = [
+    'Yemekhane',
+    'Ulaşım/Ring',
+    'Kütüphane',
+    'Yurtlar',
+    'Akademik',
+    'Sosyal/Kulüpler',
+    general,
+  ];
+
+  static const List<String> filterCategories = [
+    all,
+    'Yemekhane',
+    'Ulaşım/Ring',
+    'Kütüphane',
+    'Yurtlar',
+    'Akademik',
+    'Sosyal/Kulüpler',
+  ];
+}
+
+class PostStatuses {
+  static const String open = 'Açık';
+  static const String inReview = 'İnceleniyor';
+  static const String resolved = 'Çözüldü';
+
+  static const List<String> all = [open, inReview, resolved];
+}
+
+class ForumComment {
+  final String id;
+  final String authorId;
+  final String author;
+  final String text;
+  final DateTime createdAt;
+  final String? parentId;
+  final int likes;
+  final bool isLiked;
+  final bool isReported;
+  final List<ForumComment> replies;
+
+  const ForumComment({
+    required this.id,
+    this.authorId = '',
+    required this.author,
+    required this.text,
+    required this.createdAt,
+    this.parentId,
+    this.likes = 0,
+    this.isLiked = false,
+    this.isReported = false,
+    this.replies = const [],
+  });
+
+  String get timeAgo => formatTimeAgo(createdAt);
+
+  int get subtreeCount {
+    int count = 1;
+    for (final reply in replies) {
+      count += reply.subtreeCount;
+    }
+    return count;
+  }
+
+  int get replyCount => subtreeCount - 1;
+
+  ForumComment copyWith({
+    String? id,
+    String? authorId,
+    String? author,
+    String? text,
+    DateTime? createdAt,
+    String? parentId,
+    int? likes,
+    bool? isLiked,
+    bool? isReported,
+    List<ForumComment>? replies,
+  }) {
+    return ForumComment(
+      id: id ?? this.id,
+      authorId: authorId ?? this.authorId,
+      author: author ?? this.author,
+      text: text ?? this.text,
+      createdAt: createdAt ?? this.createdAt,
+      parentId: parentId ?? this.parentId,
+      likes: likes ?? this.likes,
+      isLiked: isLiked ?? this.isLiked,
+      isReported: isReported ?? this.isReported,
+      replies: replies ?? this.replies,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'authorId': authorId,
+      'author': author,
+      'text': text,
+      'createdAt': createdAt.toIso8601String(),
+      'parentId': parentId,
+      'likes': likes,
+      'isLiked': isLiked,
+      'isReported': isReported,
+      'replies': replies.map((r) => r.toJson()).toList(),
+    };
+  }
+
+  factory ForumComment.fromJson(Map<String, dynamic> json) {
+    final rawReplies = json['replies'] as List<dynamic>? ?? const [];
+    return ForumComment(
+      id: json['id'] as String,
+      authorId: json['authorId'] as String? ?? '',
+      author: json['author'] as String,
+      text: json['text'] as String,
+      createdAt: DateTime.parse(json['createdAt'] as String),
+      parentId: json['parentId'] as String?,
+      likes: json['likes'] as int? ?? 0,
+      isLiked: json['isLiked'] as bool? ?? false,
+      isReported: json['isReported'] as bool? ?? false,
+      replies: rawReplies
+          .map((e) => ForumComment.fromJson(e as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+}
+
+class ForumMessage {
+  final String id;
+  final String authorId;
+  final String author;
+  final String authorAvatar; // hex avatar color from profiles.avatar_color
+  final String community;
+  final String category;
+  final String status;
+  final String title;
+  final String content;
+  final DateTime createdAt;
+  final int score;
+  final int userVote; // -1, 0, or 1
+  final bool isReported;
+  final List<ForumComment> comments;
+
+  const ForumMessage({
+    required this.id,
+    this.authorId = '',
+    required this.author,
+    required this.authorAvatar,
+    required this.community,
+    this.category = ForumCategories.general,
+    this.status = PostStatuses.open,
+    required this.title,
+    required this.content,
+    required this.createdAt,
+    this.score = 0,
+    this.userVote = 0,
+    this.isReported = false,
+    this.comments = const [],
+  });
+
+  String get timeAgo => formatTimeAgo(createdAt);
+
+  int get totalCommentCount {
+    int count = 0;
+    for (final comment in comments) {
+      count += comment.subtreeCount;
+    }
+    return count;
+  }
+
+  ForumMessage copyWith({
+    String? id,
+    String? authorId,
+    String? author,
+    String? authorAvatar,
+    String? community,
+    String? category,
+    String? status,
+    String? title,
+    String? content,
+    DateTime? createdAt,
+    int? score,
+    int? userVote,
+    bool? isReported,
+    List<ForumComment>? comments,
+  }) {
+    return ForumMessage(
+      id: id ?? this.id,
+      authorId: authorId ?? this.authorId,
+      author: author ?? this.author,
+      authorAvatar: authorAvatar ?? this.authorAvatar,
+      community: community ?? this.community,
+      category: category ?? this.category,
+      status: status ?? this.status,
+      title: title ?? this.title,
+      content: content ?? this.content,
+      createdAt: createdAt ?? this.createdAt,
+      score: score ?? this.score,
+      userVote: userVote ?? this.userVote,
+      isReported: isReported ?? this.isReported,
+      comments: comments ?? this.comments,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'authorId': authorId,
+      'author': author,
+      'authorAvatar': authorAvatar,
+      'community': community,
+      'category': category,
+      'status': status,
+      'title': title,
+      'content': content,
+      'createdAt': createdAt.toIso8601String(),
+      'score': score,
+      'userVote': userVote,
+      'isReported': isReported,
+      'comments': comments.map((c) => c.toJson()).toList(),
+    };
+  }
+
+  factory ForumMessage.fromJson(Map<String, dynamic> json) {
+    final rawComments = json['comments'] as List<dynamic>? ?? const [];
+    final legacyLikes = json['likes'] as int?;
+    final legacyLiked = json['isLiked'] as bool?;
+    return ForumMessage(
+      id: json['id'] as String,
+      authorId: json['authorId'] as String? ?? '',
+      author: json['author'] as String,
+      authorAvatar: json['authorAvatar'] as String? ?? '',
+      community: json['community'] as String? ?? '',
+      category: json['category'] as String? ?? ForumCategories.general,
+      status: json['status'] as String? ?? PostStatuses.open,
+      title: json['title'] as String,
+      content: json['content'] as String,
+      createdAt: DateTime.parse(json['createdAt'] as String),
+      score: json['score'] as int? ?? legacyLikes ?? 0,
+      userVote: json['userVote'] as int? ?? ((legacyLiked ?? false) ? 1 : 0),
+      isReported: json['isReported'] as bool? ?? false,
+      comments: rawComments
+          .map((e) => ForumComment.fromJson(e as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+}
