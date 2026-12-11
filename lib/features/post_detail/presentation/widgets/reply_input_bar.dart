@@ -8,6 +8,8 @@ class ReplyInputBar extends ConsumerWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final ForumComment? replyingTo;
+  final bool isReadOnly;
+  final VoidCallback? onReadOnlyTap;
   final VoidCallback onCancelReply;
   final VoidCallback onSubmit;
 
@@ -16,6 +18,8 @@ class ReplyInputBar extends ConsumerWidget {
     required this.controller,
     required this.focusNode,
     required this.replyingTo,
+    this.isReadOnly = false,
+    this.onReadOnlyTap,
     required this.onCancelReply,
     required this.onSubmit,
   });
@@ -92,6 +96,8 @@ class ReplyInputBar extends ConsumerWidget {
                         child: TextField(
                           controller: controller,
                           focusNode: focusNode,
+                          readOnly: isReadOnly,
+                          onTap: isReadOnly ? onReadOnlyTap : null,
                           textCapitalization: TextCapitalization.sentences,
                           minLines: 1,
                           maxLines: 4,
@@ -113,7 +119,8 @@ class ReplyInputBar extends ConsumerWidget {
                               borderSide: BorderSide.none,
                             ),
                           ),
-                          onSubmitted: (_) => onSubmit(),
+                          onSubmitted: (_) =>
+                              isReadOnly ? onReadOnlyTap?.call() : onSubmit(),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -124,7 +131,7 @@ class ReplyInputBar extends ConsumerWidget {
                           foregroundColor: theme.colorScheme.onPrimary,
                         ),
                         icon: const Icon(Icons.send_rounded, size: 18),
-                        onPressed: onSubmit,
+                        onPressed: isReadOnly ? onReadOnlyTap : onSubmit,
                       ),
                     ],
                   ),

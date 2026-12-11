@@ -12,11 +12,13 @@ final authServiceProvider = Provider<AuthService>((ref) {
 class AuthState {
   final bool isLoggedIn;
   final bool isRestoring;
+  final bool isBannedNotice;
   final ForumUser user;
 
   const AuthState({
     this.isLoggedIn = false,
     this.isRestoring = false,
+    this.isBannedNotice = false,
     this.user = ForumUser.signedOut,
   });
 }
@@ -36,35 +38,51 @@ class AuthNotifier extends Notifier<AuthState> {
       state = user == null
           ? const AuthState()
           : AuthState(isLoggedIn: true, user: user);
+    } on BannedUserException {
+      state = const AuthState(isBannedNotice: true);
     } catch (_) {
       state = const AuthState();
     }
   }
 
-  /// Signs in anonymously. Typing [kAdminCode] in either the username or the
-  /// password/code field grants the admin role.
-  Future<void> login({String? username, String? code}) async {
-    final trimmed = username?.trim() ?? '';
-    final isAdmin = trimmed.toLowerCase() == kAdminCode ||
-        (code?.trim() ?? '') == kAdminCode;
-
-    final String nickname;
-    if (trimmed.isEmpty || trimmed.toLowerCase() == kAdminCode) {
-      nickname = isAdmin ? 'admin' : generateStudentNickname();
-    } else {
-      nickname = trimmed.startsWith('u/') ? trimmed : 'u/$trimmed';
-    }
-
-    final user = await _service.signIn(nickname: nickname, asAdmin: isAdmin);
-    state = AuthState(isLoggedIn: true, user: user);
+  String _formatNickname(String? raw) {
+    final trimmed = raw?.trim() ?? '';
+    if (trimmed.isEmpty) return generateStudentNickname();
+    return trimmed.startsWith('u/') ? trimmed : 'u/$trimmed';
   }
 
-  Future<void> continueAsGuest() async {
-    final user = await _service.signIn(
-      nickname: generateStudentNickname(),
-      asAdmin: false,
-    );
-    state = AuthState(isLoggedIn: true, user: user);
+  Future<void> sendAguOtp(String email) {
+    return _service.sendAguOtp(email);
+  }
+
+  Future<void> verifyAguOtp({
+    required String email,
+    required String token,
+    String? username,
+  }) async {
+    try {
+      final user = await _service.verifyAguOtp(
+        email: email,
+        token: token,
+        nickname: _formatNickname(username),
+      );
+      state = AuthState(isLoggedIn: true, user: user);
+    } on BannedUserException {
+      state = const AuthState(isBannedNotice: true);
+      rethrow;
+    }
+  }
+
+  Future<void> signInAnonymously({String? username}) async {
+    try {
+      final user = await _service.signInAnonymously(
+        nickname: _formatNickname(username),
+      );
+      state = AuthState(isLoggedIn: true, user: user);
+    } on BannedUserException {
+      state = const AuthState(isBannedNotice: true);
+      rethrow;
+    }
   }
 
   Future<void> logout() async {

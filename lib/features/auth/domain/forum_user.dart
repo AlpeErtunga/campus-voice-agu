@@ -2,11 +2,13 @@ class ForumUser {
   final String id;
   final String username;
   final bool isAdmin;
+  final bool isVerifiedAgu;
 
   const ForumUser({
     required this.id,
     required this.username,
     this.isAdmin = false,
+    this.isVerifiedAgu = false,
   });
 
   static const ForumUser signedOut = ForumUser(id: '', username: '');

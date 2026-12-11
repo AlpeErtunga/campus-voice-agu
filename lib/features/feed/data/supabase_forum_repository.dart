@@ -47,6 +47,19 @@ class SupabaseForumRepository implements ForumRepository {
     return uid;
   }
 
+  Future<String> _requireVerifiedUid() async {
+    final uid = _requireUid();
+    final profile = await _client
+        .from('profiles')
+        .select('is_verified_agu')
+        .eq('id', uid)
+        .maybeSingle();
+    if (profile == null || profile['is_verified_agu'] != true) {
+      throw const VerificationRequiredException();
+    }
+    return uid;
+  }
+
   // ---------------------------------------------------------------------------
   // Realtime
   // ---------------------------------------------------------------------------
@@ -158,7 +171,7 @@ class SupabaseForumRepository implements ForumRepository {
     if (authorIds.isNotEmpty) {
       final profiles = await _client
           .from('profiles')
-          .select('id, nickname, avatar_color')
+          .select('id, nickname, avatar_color, is_verified_agu')
           .inFilter('id', authorIds);
       for (final p in profiles) {
         profilesById['${p['id']}'] = p;
@@ -178,6 +191,7 @@ class SupabaseForumRepository implements ForumRepository {
         id: id,
         authorId: authorId,
         author: (profile?['nickname'] as String?) ?? 'u/anonim',
+        authorIsVerified: profile?['is_verified_agu'] == true,
         authorAvatar: (profile?['avatar_color'] as String?) ?? '',
         community: '',
         category: (row['category'] as String?) ?? ForumCategories.general,
@@ -223,6 +237,7 @@ class SupabaseForumRepository implements ForumRepository {
         authorId: authorId,
         author:
             (profilesById[authorId]?['nickname'] as String?) ?? 'u/anonim',
+        authorIsVerified: profilesById[authorId]?['is_verified_agu'] == true,
         text: (row['content'] as String?) ?? '',
         createdAt: _parseDate(row['created_at']),
         parentId: parent == null ? null : '$parent',
@@ -274,11 +289,12 @@ class SupabaseForumRepository implements ForumRepository {
   Future<ForumMessage> addMessage({
     required String author,
     String authorId = '',
+    bool authorIsVerified = false,
     required String category,
     required String title,
     required String content,
   }) async {
-    final uid = _requireUid();
+    final uid = await _requireVerifiedUid();
     final row = await _client
         .from('posts')
         .insert({
@@ -295,6 +311,7 @@ class SupabaseForumRepository implements ForumRepository {
       id: '${row['id']}',
       authorId: uid,
       author: author,
+      authorIsVerified: authorIsVerified,
       authorAvatar: '',
       community: '',
       category: (row['category'] as String?) ?? category,
@@ -313,7 +330,7 @@ class SupabaseForumRepository implements ForumRepository {
     required String messageId,
     required int vote,
   }) async {
-    final uid = _requireUid();
+    final uid = await _requireVerifiedUid();
     final current = await _cachedOrFetch(messageId);
     final nextVote = current.userVote == vote ? 0 : vote;
 
@@ -353,7 +370,7 @@ class SupabaseForumRepository implements ForumRepository {
 
   @override
   Future<ForumMessage> reportMessage(String messageId) async {
-    final uid = _requireUid();
+    final uid = await _requireVerifiedUid();
     await _client.from('reports').insert({
       'target_type': 'post',
       'target_id': messageId,
@@ -382,10 +399,11 @@ class SupabaseForumRepository implements ForumRepository {
     required String messageId,
     required String author,
     String authorId = '',
+    bool authorIsVerified = false,
     required String text,
     String? parentCommentId,
   }) async {
-    final uid = _requireUid();
+    final uid = await _requireVerifiedUid();
     await _client.from('comments').insert({
       'post_id': messageId,
       'parent_comment_id': parentCommentId,
@@ -422,7 +440,7 @@ class SupabaseForumRepository implements ForumRepository {
     required String messageId,
     required String commentId,
   }) async {
-    final uid = _requireUid();
+    final uid = await _requireVerifiedUid();
     await _client.from('reports').insert({
       'target_type': 'comment',
       'target_id': commentId,

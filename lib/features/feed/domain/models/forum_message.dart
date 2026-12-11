@@ -36,6 +36,7 @@ class ForumComment {
   final String id;
   final String authorId;
   final String author;
+  final bool authorIsVerified;
   final String text;
   final DateTime createdAt;
   final String? parentId;
@@ -48,6 +49,7 @@ class ForumComment {
     required this.id,
     this.authorId = '',
     required this.author,
+    this.authorIsVerified = false,
     required this.text,
     required this.createdAt,
     this.parentId,
@@ -73,6 +75,7 @@ class ForumComment {
     String? id,
     String? authorId,
     String? author,
+    bool? authorIsVerified,
     String? text,
     DateTime? createdAt,
     String? parentId,
@@ -85,6 +88,7 @@ class ForumComment {
       id: id ?? this.id,
       authorId: authorId ?? this.authorId,
       author: author ?? this.author,
+      authorIsVerified: authorIsVerified ?? this.authorIsVerified,
       text: text ?? this.text,
       createdAt: createdAt ?? this.createdAt,
       parentId: parentId ?? this.parentId,
@@ -100,6 +104,7 @@ class ForumComment {
       'id': id,
       'authorId': authorId,
       'author': author,
+      'authorIsVerified': authorIsVerified,
       'text': text,
       'createdAt': createdAt.toIso8601String(),
       'parentId': parentId,
@@ -116,6 +121,7 @@ class ForumComment {
       id: json['id'] as String,
       authorId: json['authorId'] as String? ?? '',
       author: json['author'] as String,
+      authorIsVerified: json['authorIsVerified'] as bool? ?? false,
       text: json['text'] as String,
       createdAt: DateTime.parse(json['createdAt'] as String),
       parentId: json['parentId'] as String?,
@@ -133,6 +139,7 @@ class ForumMessage {
   final String id;
   final String authorId;
   final String author;
+  final bool authorIsVerified;
   final String authorAvatar; // hex avatar color from profiles.avatar_color
   final String community;
   final String category;
@@ -149,6 +156,7 @@ class ForumMessage {
     required this.id,
     this.authorId = '',
     required this.author,
+    this.authorIsVerified = false,
     required this.authorAvatar,
     required this.community,
     this.category = ForumCategories.general,
@@ -176,6 +184,7 @@ class ForumMessage {
     String? id,
     String? authorId,
     String? author,
+    bool? authorIsVerified,
     String? authorAvatar,
     String? community,
     String? category,
@@ -192,6 +201,7 @@ class ForumMessage {
       id: id ?? this.id,
       authorId: authorId ?? this.authorId,
       author: author ?? this.author,
+      authorIsVerified: authorIsVerified ?? this.authorIsVerified,
       authorAvatar: authorAvatar ?? this.authorAvatar,
       community: community ?? this.community,
       category: category ?? this.category,
@@ -211,6 +221,7 @@ class ForumMessage {
       'id': id,
       'authorId': authorId,
       'author': author,
+      'authorIsVerified': authorIsVerified,
       'authorAvatar': authorAvatar,
       'community': community,
       'category': category,
@@ -233,6 +244,7 @@ class ForumMessage {
       id: json['id'] as String,
       authorId: json['authorId'] as String? ?? '',
       author: json['author'] as String,
+      authorIsVerified: json['authorIsVerified'] as bool? ?? false,
       authorAvatar: json['authorAvatar'] as String? ?? '',
       community: json['community'] as String? ?? '',
       category: json['category'] as String? ?? ForumCategories.general,

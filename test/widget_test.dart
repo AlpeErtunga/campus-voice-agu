@@ -24,12 +24,14 @@ void main() {
       final created = await repo.addMessage(
         author: 'u/tester',
         authorId: 'user_tester',
+        authorIsVerified: true,
         category: 'Kütüphane',
         title: 'First Post',
         content: 'Hello world',
       );
       expect(created.category, 'Kütüphane');
       expect(created.status, PostStatuses.open);
+      expect(created.authorIsVerified, isTrue);
       expect(created.score, 0);
       expect(created.userVote, 0);
 
@@ -63,6 +65,7 @@ void main() {
         messageId: created.id,
         author: 'u/tester',
         authorId: 'user_tester',
+        authorIsVerified: true,
         text: 'Root test comment',
       );
       expect(afterRoot.totalCommentCount, 1);
@@ -82,31 +85,92 @@ void main() {
       expect(reloaded.length, 1);
       expect(reloaded.first.status, PostStatuses.inReview);
       expect(reloaded.first.isReported, isTrue);
+      expect(reloaded.first.authorIsVerified, isTrue);
       expect(reloaded.first.totalCommentCount, 2);
     });
   });
 
   group('Campus Voice widget tests', () {
     testWidgets(
-        'supports category creation, voting, reporting, admin status update & deletion',
+        'enforces rules checkbox, demo vote gate, verified voting/reporting, and DB-driven admin actions',
         (WidgetTester tester) async {
+      final authService = LocalAuthService();
+
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             forumRepositoryProvider.overrideWithValue(LocalForumRepository()),
-            authServiceProvider.overrideWithValue(LocalAuthService()),
+            authServiceProvider.overrideWithValue(authService),
+            postCooldownProvider.overrideWithValue(Duration.zero),
           ],
           child: const ForumApp(),
         ),
       );
       await tester.pumpAndSettle();
 
-      // Login as guest
+      // Login screen shows Campus Voice, read-only subtitle, and no Admin Code field
       expect(find.text('Campus Voice'), findsOneWidget);
-      await tester.tap(find.text('Continue as Guest'));
+      expect(
+        find.text(
+          'Read-only preview mode (@agu.edu.tr required to post or vote)',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Admin Code'), findsNothing);
+
+      // Rules checkbox must be checked before signing in
+      await tester.ensureVisible(find.byType(CheckboxListTile));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(CheckboxListTile));
       await tester.pumpAndSettle();
 
-      // Create a post in Library (Kütüphane)
+      // Sign in via Quick Anonymous / Demo (read-only)
+      await tester.ensureVisible(find.text('Continue as Anonymous / Demo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue as Anonymous / Demo'));
+      await tester.pumpAndSettle();
+
+      // Demo user cannot open AddMessageSheet -> sees verification SnackBar
+      await tester.tap(find.byTooltip('Add Message'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Verify your @agu.edu.tr email to post, comment, or vote.'),
+        findsOneWidget,
+      );
+      expect(find.byType(AddMessageSheet), findsNothing);
+
+      // Log out via Settings and sign in as Verified AGÜ user (Bob)
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Log Out'), 200.0);
+      await tester.ensureVisible(find.text('Log Out'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Log Out'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byType(CheckboxListTile));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byType(TextField).first);
+      await tester.enterText(find.byType(TextField).first, 'bob');
+      await tester.enterText(
+        find.byType(TextField).at(1),
+        'bob@ogr.agu.edu.tr',
+      );
+      await tester.ensureVisible(find.text('Send Verification Code'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Send Verification Code'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).at(2), '123456');
+      await tester.ensureVisible(find.text('Verify & Sign In'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Verify & Sign In'));
+      await tester.pumpAndSettle();
+
+      // Verified AGÜ user creates a post in Library (Kütüphane)
       await tester.tap(find.byTooltip('Add Message'));
       await tester.pumpAndSettle();
 
@@ -127,23 +191,70 @@ void main() {
       expect(find.text('Campus Post'), findsOneWidget);
       expect(find.text('Open'), findsOneWidget);
 
-      // Upvote the post
+      // Log out and sign in as Demo user to confirm read-only access on existing post
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Log Out'), 200.0);
+      await tester.ensureVisible(find.text('Log Out'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Log Out'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byType(CheckboxListTile));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Continue as Anonymous / Demo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue as Anonymous / Demo'));
+      await tester.pumpAndSettle();
+
+      // Demo user sees the post, but voting shows verification SnackBar
+      expect(find.text('Campus Post'), findsOneWidget);
+      await tester.tap(find.byTooltip('Upvote (+1)'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Verify your @agu.edu.tr email to post, comment, or vote.'),
+        findsOneWidget,
+      );
+
+      // Log out via Settings (scroll + ensureVisible)
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Log Out'), 200.0);
+      await tester.ensureVisible(find.text('Log Out'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Log Out'));
+      await tester.pumpAndSettle();
+
+      // Sign in as Verified AGÜ student (Alice) via OTP
+      await tester.ensureVisible(find.byType(CheckboxListTile));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byType(TextField).first);
+      await tester.enterText(find.byType(TextField).first, 'alice');
+      await tester.enterText(
+        find.byType(TextField).at(1),
+        'alice@ogr.agu.edu.tr',
+      );
+      await tester.ensureVisible(find.text('Send Verification Code'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Send Verification Code'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).at(2), '123456');
+      await tester.ensureVisible(find.text('Verify & Sign In'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Verify & Sign In'));
+      await tester.pumpAndSettle();
+
+      // Verified AGÜ user can upvote and report
       await tester.tap(find.byTooltip('Upvote (+1)'));
       await tester.pumpAndSettle();
       expect(find.text('1'), findsWidgets);
 
-      // Log out and log in as Alice to test reporting
-      await tester.tap(find.byTooltip('Settings'));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Log Out'), 200.0);
-      await tester.tap(find.text('Log Out'));
-      await tester.pumpAndSettle();
-
-      await tester.enterText(find.byType(TextField).first, 'alice');
-      await tester.tap(find.text('Log In'));
-      await tester.pumpAndSettle();
-
-      // Alice reports Guest's post via 3-dots menu
       await tester.tap(find.byIcon(Icons.more_vert).first);
       await tester.pumpAndSettle();
       expect(find.text('Delete'), findsNothing);
@@ -152,15 +263,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Reported'), findsOneWidget);
 
-      // Log out and log in as Admin via admin_agu code
+      // Log out and sign in with DB-assigned admin role (isAdmin: true)
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(find.text('Log Out'), 200.0);
+      await tester.ensureVisible(find.text('Log Out'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Log Out'));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextField).at(1), kAdminCode);
-      await tester.tap(find.text('Log In'));
+      authService.nextUserIsAdmin = true;
+
+      await tester.ensureVisible(find.byType(CheckboxListTile));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Continue as Anonymous / Demo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue as Anonymous / Demo'));
       await tester.pumpAndSettle();
 
       // Admin changes status to Resolved
@@ -180,6 +300,50 @@ void main() {
       await tester.tap(find.text('Delete'));
       await tester.pumpAndSettle();
       expect(find.text('Campus Post'), findsNothing);
+    });
+
+    testWidgets('enforces 10-second cooldown between posts',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            forumRepositoryProvider.overrideWithValue(LocalForumRepository()),
+            authServiceProvider.overrideWithValue(
+              LocalAuthService(
+                presetUser: const ForumUser(
+                  id: 'u1',
+                  username: 'u/student',
+                  isVerifiedAgu: true,
+                ),
+              ),
+            ),
+          ],
+          child: const ForumApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Post #1 succeeds
+      await tester.tap(find.byTooltip('Add Message'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).at(0), 'First');
+      await tester.enterText(find.byType(TextFormField).at(1), 'Body 1');
+      await tester.tap(find.text('Post Message'));
+      await tester.pumpAndSettle();
+      expect(find.text('First'), findsOneWidget);
+
+      // Immediate Post #2 triggers cooldown warning
+      await tester.tap(find.byTooltip('Add Message'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).at(0), 'Second');
+      await tester.enterText(find.byType(TextFormField).at(1), 'Body 2');
+      await tester.tap(find.text('Post Message'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('You are posting too fast, please wait a few seconds.'),
+        findsOneWidget,
+      );
     });
   });
 }

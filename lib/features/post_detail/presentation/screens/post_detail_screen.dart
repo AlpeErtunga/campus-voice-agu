@@ -45,7 +45,21 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     });
   }
 
+  void _showVerifyRequiredSnackBar() {
+    final strings = ref.read(stringsProvider);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(strings.verifyToVoteOrReport),
+        duration: const Duration(seconds: 3),
+      ),
+    );
+  }
+
   void _startReply(ForumComment comment) {
+    if (!ref.read(currentUserProvider).isVerifiedAgu) {
+      _showVerifyRequiredSnackBar();
+      return;
+    }
     setState(() {
       _replyingToComment = comment;
     });
@@ -65,28 +79,51 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   }
 
   Future<void> _submitComment() async {
+    final currentUser = ref.read(currentUserProvider);
+    if (!currentUser.isVerifiedAgu) {
+      _showVerifyRequiredSnackBar();
+      return;
+    }
     final text = _commentController.text.trim();
     if (text.isEmpty) return;
 
-    final currentUser = ref.read(currentUserProvider);
+    final strings = ref.read(stringsProvider);
     final parentId = _replyingToComment?.id;
 
-    await ref.read(feedProvider.notifier).addComment(
-          messageId: widget.messageId,
-          author: currentUser.username,
-          authorId: currentUser.id,
-          text: text,
-          parentCommentId: parentId,
-        );
+    try {
+      await ref.read(feedProvider.notifier).addComment(
+            messageId: widget.messageId,
+            author: currentUser.username,
+            authorId: currentUser.id,
+            authorIsVerified: currentUser.isVerifiedAgu,
+            text: text,
+            parentCommentId: parentId,
+          );
 
-    _commentController.clear();
-    setState(() {
-      if (parentId != null) {
-        _collapsedCommentIds.remove(parentId);
+      _commentController.clear();
+      setState(() {
+        if (parentId != null) {
+          _collapsedCommentIds.remove(parentId);
+        }
+        _replyingToComment = null;
+      });
+      _commentFocusNode.unfocus();
+    } on CooldownActiveException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(strings.cooldownWarning),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
       }
-      _replyingToComment = null;
-    });
-    _commentFocusNode.unfocus();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(strings.operationFailed('$e'))),
+        );
+      }
+    }
   }
 
   Future<void> _deletePost() async {
@@ -142,6 +179,15 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                       );
                 }
               } else if (value == 'report' && !message.isReported) {
+                if (!currentUser.isVerifiedAgu) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(strings.verifyToVoteOrReport),
+                      duration: const Duration(seconds: 3),
+                    ),
+                  );
+                  return;
+                }
                 await ref.read(feedProvider.notifier).reportMessage(message.id);
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -240,14 +286,38 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                     categoryLabel: strings.categoryLabel(message.category),
                     statusLabel: strings.statusLabel(message.status),
                     reportedLabel: strings.reportedBadge,
+                    verifiedShort: strings.verifiedAguShort,
+                    verifiedTooltip: strings.verifiedAguBadge,
                     upvoteTooltip: strings.upvoteTooltip,
                     downvoteTooltip: strings.downvoteTooltip,
-                    onUpvote: () => ref
-                        .read(feedProvider.notifier)
-                        .voteMessage(messageId: message.id, vote: 1),
-                    onDownvote: () => ref
-                        .read(feedProvider.notifier)
-                        .voteMessage(messageId: message.id, vote: -1),
+                    onUpvote: () {
+                      if (!currentUser.isVerifiedAgu) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(strings.verifyToVoteOrReport),
+                            duration: const Duration(seconds: 3),
+                          ),
+                        );
+                        return;
+                      }
+                      ref
+                          .read(feedProvider.notifier)
+                          .voteMessage(messageId: message.id, vote: 1);
+                    },
+                    onDownvote: () {
+                      if (!currentUser.isVerifiedAgu) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(strings.verifyToVoteOrReport),
+                            duration: const Duration(seconds: 3),
+                          ),
+                        );
+                        return;
+                      }
+                      ref
+                          .read(feedProvider.notifier)
+                          .voteMessage(messageId: message.id, vote: -1);
+                    },
                   ),
                   const Divider(height: 1),
                   Padding(
@@ -308,6 +378,15 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                             ),
                         onDeleteTap: _deleteComment,
                         onReportTap: (c) async {
+                          if (!currentUser.isVerifiedAgu) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(strings.verifyToVoteOrReport),
+                                duration: const Duration(seconds: 3),
+                              ),
+                            );
+                            return;
+                          }
                           await ref.read(feedProvider.notifier).reportComment(
                                 messageId: message.id,
                                 commentId: c.id,
@@ -331,6 +410,8 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
             controller: _commentController,
             focusNode: _commentFocusNode,
             replyingTo: _replyingToComment,
+            isReadOnly: !currentUser.isVerifiedAgu,
+            onReadOnlyTap: _showVerifyRequiredSnackBar,
             onCancelReply: () {
               setState(() {
                 _replyingToComment = null;
@@ -350,6 +431,8 @@ class _PostHeaderSection extends StatelessWidget {
   final String categoryLabel;
   final String statusLabel;
   final String reportedLabel;
+  final String verifiedShort;
+  final String verifiedTooltip;
   final String upvoteTooltip;
   final String downvoteTooltip;
   final VoidCallback onUpvote;
@@ -361,6 +444,8 @@ class _PostHeaderSection extends StatelessWidget {
     required this.categoryLabel,
     required this.statusLabel,
     required this.reportedLabel,
+    required this.verifiedShort,
+    required this.verifiedTooltip,
     required this.upvoteTooltip,
     required this.downvoteTooltip,
     required this.onUpvote,
@@ -395,24 +480,40 @@ class _PostHeaderSection extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Text(
-                message.author,
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        message.author,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    if (message.authorIsVerified) ...[
+                      const SizedBox(width: 5),
+                      VerifiedAguBadge(
+                        label: verifiedShort,
+                        tooltip: verifiedTooltip,
+                      ),
+                    ],
+                    const SizedBox(width: 6),
+                    Text(
+                      '• ${message.timeAgo}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark
+                            ? Colors.grey.shade400
+                            : Colors.grey.shade600,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  '• ${message.timeAgo}',
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
-                  ),
-                ),
-              ),
               StatusBadge(status: message.status, label: statusLabel),
             ],
           ),

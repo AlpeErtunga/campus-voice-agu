@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/widgets/responsive_body.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../post_detail/presentation/screens/post_detail_screen.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../../settings/presentation/screens/settings_screen.dart';
@@ -14,6 +15,17 @@ class ForumHomeScreen extends ConsumerWidget {
 
   void _openAddMessagePanel(BuildContext context, WidgetRef ref) {
     final strings = ref.read(stringsProvider);
+    final currentUser = ref.read(currentUserProvider);
+    if (!currentUser.isVerifiedAgu) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(strings.verifyToVoteOrReport),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+      return;
+    }
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -23,38 +35,60 @@ class ForumHomeScreen extends ConsumerWidget {
           onMessageSubmitted: ({
             required String author,
             required String authorId,
+            required bool authorIsVerified,
             required String category,
             required String title,
             required String content,
           }) async {
-            await ref.read(feedProvider.notifier).addMessage(
-                  author: author,
-                  authorId: authorId,
-                  category: category,
-                  title: title,
-                  content: content,
+            try {
+              await ref.read(feedProvider.notifier).addMessage(
+                    author: author,
+                    authorId: authorId,
+                    authorIsVerified: authorIsVerified,
+                    category: category,
+                    title: title,
+                    content: content,
+                  );
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Row(
+                      children: [
+                        const Icon(
+                          Icons.check_circle_outline,
+                          color: Colors.white,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(strings.messagePosted),
+                      ],
+                    ),
+                    backgroundColor: Colors.green.shade700,
+                    behavior: SnackBarBehavior.floating,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    duration: const Duration(seconds: 3),
+                  ),
                 );
-            if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Row(
-                    children: [
-                      const Icon(
-                        Icons.check_circle_outline,
-                        color: Colors.white,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(strings.messagePosted),
-                    ],
+              }
+              return true;
+            } on CooldownActiveException {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(strings.cooldownWarning),
+                    behavior: SnackBarBehavior.floating,
                   ),
-                  backgroundColor: Colors.green.shade700,
-                  behavior: SnackBarBehavior.floating,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  duration: const Duration(seconds: 3),
-                ),
-              );
+                );
+              }
+              return false;
+            } catch (e) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(strings.operationFailed('$e'))),
+                );
+              }
+              return false;
             }
           },
         );
@@ -215,21 +249,47 @@ class ForumHomeScreen extends ConsumerWidget {
                       itemCount: messages.length,
                       itemBuilder: (context, index) {
                         final message = messages[index];
+                        final isVerified = ref.read(currentUserProvider).isVerifiedAgu;
+                        void showVerifyWarning() {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(strings.verifyToVoteOrReport),
+                              duration: const Duration(seconds: 3),
+                            ),
+                          );
+                        }
+
                         return MessageCard(
                           key: ValueKey(message.id),
                           message: message,
-                          onUpvote: () => ref
-                              .read(feedProvider.notifier)
-                              .voteMessage(messageId: message.id, vote: 1),
-                          onDownvote: () => ref
-                              .read(feedProvider.notifier)
-                              .voteMessage(messageId: message.id, vote: -1),
+                          onUpvote: () {
+                            if (!isVerified) {
+                              showVerifyWarning();
+                              return;
+                            }
+                            ref
+                                .read(feedProvider.notifier)
+                                .voteMessage(messageId: message.id, vote: 1);
+                          },
+                          onDownvote: () {
+                            if (!isVerified) {
+                              showVerifyWarning();
+                              return;
+                            }
+                            ref
+                                .read(feedProvider.notifier)
+                                .voteMessage(messageId: message.id, vote: -1);
+                          },
                           onCommentTap: () =>
                               _openPostDetail(context, message.id),
                           onDeleteTap: () => ref
                               .read(feedProvider.notifier)
                               .deleteMessage(message.id),
                           onReportTap: () async {
+                            if (!isVerified) {
+                              showVerifyWarning();
+                              return;
+                            }
                             await ref
                                 .read(feedProvider.notifier)
                                 .reportMessage(message.id);

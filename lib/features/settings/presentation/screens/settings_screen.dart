@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/widgets/forum_badges.dart';
 import '../../../../core/widgets/responsive_body.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../feed/presentation/providers/feed_provider.dart';
@@ -212,14 +213,21 @@ class SettingsScreen extends ConsumerWidget {
                     color: theme.colorScheme.onPrimaryContainer,
                   ),
                 ),
-                title: Row(
+                title: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       user.username,
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    if (user.isAdmin) ...[
-                      const SizedBox(width: 8),
+                    if (user.isVerifiedAgu)
+                      VerifiedAguBadge(
+                        label: strings.verifiedAguBadge,
+                        tooltip: strings.verifiedAguBadge,
+                      ),
+                    if (user.isAdmin)
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 6,
@@ -238,7 +246,6 @@ class SettingsScreen extends ConsumerWidget {
                           ),
                         ),
                       ),
-                    ],
                   ],
                 ),
                 subtitle: Text(strings.signedInAs),

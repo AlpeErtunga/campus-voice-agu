@@ -5,9 +5,10 @@ import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../domain/models/forum_message.dart';
 
-typedef SubmitMessageCallback = Future<void> Function({
+typedef SubmitMessageCallback = Future<bool> Function({
   required String author,
   required String authorId,
+  required bool authorIsVerified,
   required String category,
   required String title,
   required String content,
@@ -41,14 +42,15 @@ class _AddMessageSheetState extends ConsumerState<AddMessageSheet> {
   Future<void> _submit() async {
     if (_formKey.currentState?.validate() ?? false) {
       final currentUser = ref.read(currentUserProvider);
-      await widget.onMessageSubmitted(
+      final ok = await widget.onMessageSubmitted(
         author: currentUser.username,
         authorId: currentUser.id,
+        authorIsVerified: currentUser.isVerifiedAgu,
         category: _selectedCategory,
         title: _titleController.text.trim(),
         content: _contentController.text.trim(),
       );
-      if (mounted) {
+      if (ok && mounted) {
         Navigator.pop(context);
       }
     }

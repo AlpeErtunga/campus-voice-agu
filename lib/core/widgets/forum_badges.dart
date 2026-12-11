@@ -2,6 +2,51 @@ import 'package:flutter/material.dart';
 import '../../features/feed/domain/models/forum_message.dart';
 import '../l10n/app_localizations.dart';
 
+class VerifiedAguBadge extends StatelessWidget {
+  final String label;
+  final String tooltip;
+
+  const VerifiedAguBadge({
+    super.key,
+    required this.label,
+    required this.tooltip,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: Colors.teal.withAlpha(26),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: Colors.teal.withAlpha(90), width: 0.7),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.verified_rounded,
+              size: 12,
+              color: Colors.teal,
+            ),
+            const SizedBox(width: 3),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                color: Colors.teal,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class StatusBadge extends StatelessWidget {
   final String status;
   final String label;

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/widgets/forum_badges.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../feed/domain/models/forum_message.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
@@ -98,6 +99,13 @@ class CommentTreeTile extends ConsumerWidget {
                             fontSize: 13,
                           ),
                         ),
+                        if (comment.authorIsVerified) ...[
+                          const SizedBox(width: 5),
+                          VerifiedAguBadge(
+                            label: strings.verifiedAguShort,
+                            tooltip: strings.verifiedAguBadge,
+                          ),
+                        ],
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(

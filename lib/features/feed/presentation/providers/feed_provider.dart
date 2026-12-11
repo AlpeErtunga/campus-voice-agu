@@ -8,6 +8,15 @@ import '../../domain/models/forum_message.dart';
 
 enum FeedSortOrder { newest, top }
 
+class CooldownActiveException implements Exception {
+  final int remainingSeconds;
+  const CooldownActiveException(this.remainingSeconds);
+}
+
+final postCooldownProvider = Provider<Duration>((ref) {
+  return const Duration(seconds: 10);
+});
+
 final forumRepositoryProvider = Provider<ForumRepository>((ref) {
   return SupabaseForumRepository();
 });
@@ -23,6 +32,28 @@ final feedSortOrderProvider = StateProvider<FeedSortOrder>((ref) {
 class FeedNotifier extends AsyncNotifier<List<ForumMessage>> {
   ForumRepository get _repository => ref.read(forumRepositoryProvider);
   Timer? _realtimeDebounce;
+  DateTime? _lastSubmissionAt;
+
+  void _requireVerifiedAgu() {
+    final user = ref.read(currentUserProvider);
+    if (!user.isVerifiedAgu) {
+      throw const VerificationRequiredException();
+    }
+  }
+
+  void _checkCooldown() {
+    final cooldown = ref.read(postCooldownProvider);
+    if (cooldown <= Duration.zero || _lastSubmissionAt == null) return;
+    final elapsed = DateTime.now().difference(_lastSubmissionAt!);
+    if (elapsed < cooldown) {
+      final remaining = (cooldown - elapsed).inSeconds + 1;
+      throw CooldownActiveException(remaining);
+    }
+  }
+
+  void _markSubmitted() {
+    _lastSubmissionAt = DateTime.now();
+  }
 
   @override
   Future<List<ForumMessage>> build() async {
@@ -61,17 +92,22 @@ class FeedNotifier extends AsyncNotifier<List<ForumMessage>> {
   Future<void> addMessage({
     required String author,
     String authorId = '',
+    bool authorIsVerified = false,
     required String category,
     required String title,
     required String content,
   }) async {
+    _requireVerifiedAgu();
+    _checkCooldown();
     final newMessage = await _repository.addMessage(
       author: author,
       authorId: authorId,
+      authorIsVerified: authorIsVerified,
       category: category,
       title: title,
       content: content,
     );
+    _markSubmitted();
     final current = state.valueOrNull ?? [];
     state = AsyncData([newMessage, ...current]);
   }
@@ -80,6 +116,7 @@ class FeedNotifier extends AsyncNotifier<List<ForumMessage>> {
     required String messageId,
     required int vote,
   }) async {
+    _requireVerifiedAgu();
     final previous = state.valueOrNull;
     if (previous != null) {
       // Optimistic UI update
@@ -122,6 +159,7 @@ class FeedNotifier extends AsyncNotifier<List<ForumMessage>> {
   }
 
   Future<void> reportMessage(String messageId) async {
+    _requireVerifiedAgu();
     final updated = await _repository.reportMessage(messageId);
     _replaceMessage(updated);
   }
@@ -130,16 +168,21 @@ class FeedNotifier extends AsyncNotifier<List<ForumMessage>> {
     required String messageId,
     required String author,
     String authorId = '',
+    bool authorIsVerified = false,
     required String text,
     String? parentCommentId,
   }) async {
+    _requireVerifiedAgu();
+    _checkCooldown();
     final updated = await _repository.addComment(
       messageId: messageId,
       author: author,
       authorId: authorId,
+      authorIsVerified: authorIsVerified,
       text: text,
       parentCommentId: parentCommentId,
     );
+    _markSubmitted();
     _replaceMessage(updated);
   }
 
@@ -158,6 +201,7 @@ class FeedNotifier extends AsyncNotifier<List<ForumMessage>> {
     required String messageId,
     required String commentId,
   }) async {
+    _requireVerifiedAgu();
     final updated = await _repository.reportComment(
       messageId: messageId,
       commentId: commentId,

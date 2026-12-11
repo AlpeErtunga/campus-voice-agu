@@ -4,8 +4,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../domain/forum_user.dart';
 
-/// Special code that grants the admin role at sign-in.
-const String kAdminCode = 'admin_agu';
+class BannedUserException implements Exception {
+  const BannedUserException();
+}
 
 const List<String> _avatarColors = [
   '#FF5722',
@@ -24,21 +25,39 @@ String generateStudentNickname() =>
 String avatarColorFor(String id) =>
     _avatarColors[id.hashCode.abs() % _avatarColors.length];
 
-/// Abstraction over authentication so the app can run against Supabase
-/// while tests run fully offline with [LocalAuthService].
+bool isValidAguEmail(String email) {
+  final lower = email.trim().toLowerCase();
+  return lower.endsWith('@agu.edu.tr') || lower.endsWith('@ogr.agu.edu.tr');
+}
+
+/// Abstraction over authentication so the app runs against Supabase
+/// while tests run offline with [LocalAuthService].
 abstract class AuthService {
   /// Returns the signed-in user if a previous session exists.
+  /// Throws [BannedUserException] if the user is banned.
   Future<ForumUser?> restoreSession();
 
-  Future<ForumUser> signIn({
+  /// Sends a 6-digit OTP to an institutional `@agu.edu.tr` / `@ogr.agu.edu.tr` email.
+  Future<void> sendAguOtp(String email);
+
+  /// Verifies the OTP and signs in. Never writes the email to `profiles`.
+  Future<ForumUser> verifyAguOtp({
+    required String email,
+    required String token,
     required String nickname,
-    required bool asAdmin,
+  });
+
+  /// Quick anonymous / demo sign-in (`is_verified_agu: false`).
+  Future<ForumUser> signInAnonymously({
+    required String nickname,
   });
 
   Future<void> signOut();
 }
 
-/// Supabase Anonymous Auth + `profiles` table (id, nickname, role, avatar_color).
+/// Supabase Auth (Email OTP + Anonymous Auth) backed by `profiles` table.
+/// Roles (`admin` / `student`) are read exclusively from `profiles.role` and
+/// are never overwritten from the client.
 class SupabaseAuthService implements AuthService {
   SupabaseClient get _client => Supabase.instance.client;
 
@@ -49,25 +68,64 @@ class SupabaseAuthService implements AuthService {
 
     final profile = await _client
         .from('profiles')
-        .select('id, nickname, role')
+        .select('id, nickname, role, is_verified_agu, is_banned')
         .eq('id', user.id)
         .maybeSingle();
 
     if (profile == null) {
-      return _upsertProfile(user.id, generateStudentNickname(), 'student');
+      return _syncProfile(
+        id: user.id,
+        nickname: generateStudentNickname(),
+        isVerifiedAgu: user.email != null && isValidAguEmail(user.email!),
+      );
+    }
+
+    if (profile['is_banned'] == true) {
+      await _client.auth.signOut();
+      throw const BannedUserException();
     }
 
     return ForumUser(
       id: user.id,
       username: (profile['nickname'] as String?) ?? generateStudentNickname(),
       isAdmin: profile['role'] == 'admin',
+      isVerifiedAgu: profile['is_verified_agu'] == true,
     );
   }
 
   @override
-  Future<ForumUser> signIn({
+  Future<void> sendAguOtp(String email) async {
+    await _client.auth.signInWithOtp(
+      email: email.trim().toLowerCase(),
+      shouldCreateUser: true,
+    );
+  }
+
+  @override
+  Future<ForumUser> verifyAguOtp({
+    required String email,
+    required String token,
     required String nickname,
-    required bool asAdmin,
+  }) async {
+    final response = await _client.auth.verifyOTP(
+      email: email.trim().toLowerCase(),
+      token: token.trim(),
+      type: OtpType.email,
+    );
+    final user = response.user ?? _client.auth.currentUser;
+    if (user == null) {
+      throw const AuthException('OTP verification failed');
+    }
+    return _syncProfile(
+      id: user.id,
+      nickname: nickname,
+      isVerifiedAgu: true,
+    );
+  }
+
+  @override
+  Future<ForumUser> signInAnonymously({
+    required String nickname,
   }) async {
     var user = _client.auth.currentUser;
     if (user == null) {
@@ -77,44 +135,132 @@ class SupabaseAuthService implements AuthService {
     if (user == null) {
       throw const AuthException('Anonymous sign-in failed');
     }
-    return _upsertProfile(user.id, nickname, asAdmin ? 'admin' : 'student');
+    return _syncProfile(
+      id: user.id,
+      nickname: nickname,
+      isVerifiedAgu: false,
+    );
   }
 
-  Future<ForumUser> _upsertProfile(
-    String id,
-    String nickname,
-    String role,
-  ) async {
-    await _client.from('profiles').upsert({
+  /// Creates or updates `profiles` WITHOUT overwriting existing `role` or
+  /// downgrading `is_verified_agu`. Never stores any email address.
+  Future<ForumUser> _syncProfile({
+    required String id,
+    required String nickname,
+    required bool isVerifiedAgu,
+  }) async {
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final existing = await _client
+        .from('profiles')
+        .select('id, nickname, role, is_verified_agu, is_banned')
+        .eq('id', id)
+        .maybeSingle();
+
+    if (existing != null) {
+      if (existing['is_banned'] == true) {
+        await _client.auth.signOut();
+        throw const BannedUserException();
+      }
+
+      final preservedRole = (existing['role'] as String?) ?? 'student';
+      final existingVerified = existing['is_verified_agu'] == true;
+      final effectiveVerified = existingVerified || isVerifiedAgu;
+
+      final updates = <String, dynamic>{
+        'nickname': nickname,
+        'avatar_color': avatarColorFor(id),
+        'rules_accepted_at': nowIso,
+        if (isVerifiedAgu && !existingVerified) 'is_verified_agu': true,
+      };
+
+      await _client.from('profiles').update(updates).eq('id', id);
+
+      return ForumUser(
+        id: id,
+        username: nickname,
+        isAdmin: preservedRole == 'admin',
+        isVerifiedAgu: effectiveVerified,
+      );
+    }
+
+    await _client.from('profiles').insert({
       'id': id,
       'nickname': nickname,
-      'role': role,
+      'role': 'student',
+      'is_verified_agu': isVerifiedAgu,
       'avatar_color': avatarColorFor(id),
+      'rules_accepted_at': nowIso,
     });
-    return ForumUser(id: id, username: nickname, isAdmin: role == 'admin');
+
+    return ForumUser(
+      id: id,
+      username: nickname,
+      isAdmin: false,
+      isVerifiedAgu: isVerifiedAgu,
+    );
   }
 
   @override
   Future<void> signOut() => _client.auth.signOut();
 }
 
-/// Offline auth used by tests and local-only runs.
+/// Offline auth service for unit & widget tests.
 class LocalAuthService implements AuthService {
-  @override
-  Future<ForumUser?> restoreSession() async => null;
+  ForumUser? presetUser;
+  bool nextUserIsAdmin;
+  bool nextUserIsBanned;
+
+  LocalAuthService({
+    this.presetUser,
+    this.nextUserIsAdmin = false,
+    this.nextUserIsBanned = false,
+  });
 
   @override
-  Future<ForumUser> signIn({
+  Future<ForumUser?> restoreSession() async {
+    if (nextUserIsBanned) {
+      throw const BannedUserException();
+    }
+    return presetUser;
+  }
+
+  @override
+  Future<void> sendAguOtp(String email) async {}
+
+  @override
+  Future<ForumUser> verifyAguOtp({
+    required String email,
+    required String token,
     required String nickname,
-    required bool asAdmin,
   }) async {
+    if (nextUserIsBanned) {
+      throw const BannedUserException();
+    }
     return ForumUser(
-      id: 'local_$nickname',
+      id: 'local_verified_$nickname',
       username: nickname,
-      isAdmin: asAdmin,
+      isAdmin: nextUserIsAdmin,
+      isVerifiedAgu: true,
     );
   }
 
   @override
-  Future<void> signOut() async {}
+  Future<ForumUser> signInAnonymously({
+    required String nickname,
+  }) async {
+    if (nextUserIsBanned) {
+      throw const BannedUserException();
+    }
+    return ForumUser(
+      id: 'local_demo_$nickname',
+      username: nickname,
+      isAdmin: nextUserIsAdmin,
+      isVerifiedAgu: false,
+    );
+  }
+
+  @override
+  Future<void> signOut() async {
+    presetUser = null;
+  }
 }

@@ -73,24 +73,38 @@ class MessageCard extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    message.author,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            message.author,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                        if (message.authorIsVerified) ...[
+                          const SizedBox(width: 5),
+                          VerifiedAguBadge(
+                            label: strings.verifiedAguShort,
+                            tooltip: strings.verifiedAguBadge,
+                          ),
+                        ],
+                        const SizedBox(width: 6),
+                        Text(
+                          '• ${message.timeAgo}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey.shade500,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      '• ${message.timeAgo}',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Colors.grey.shade500,
-                      ),
-                    ),
-                  ),
                   StatusBadge(
                     status: message.status,
                     label: strings.statusLabel(message.status),

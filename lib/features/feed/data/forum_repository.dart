@@ -2,6 +2,10 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../domain/models/forum_message.dart';
 
+class VerificationRequiredException implements Exception {
+  const VerificationRequiredException();
+}
+
 /// Abstract repository contract so local/mock storage can be swapped for
 /// Firebase, Supabase, or a REST API in a single place.
 abstract class ForumRepository {
@@ -14,6 +18,7 @@ abstract class ForumRepository {
   Future<ForumMessage> addMessage({
     required String author,
     String authorId = '',
+    bool authorIsVerified = false,
     required String category,
     required String title,
     required String content,
@@ -35,6 +40,7 @@ abstract class ForumRepository {
     required String messageId,
     required String author,
     String authorId = '',
+    bool authorIsVerified = false,
     required String text,
     String? parentCommentId,
   });
@@ -171,6 +177,7 @@ class MockForumRepository implements ForumRepository {
   Future<ForumMessage> addMessage({
     required String author,
     String authorId = '',
+    bool authorIsVerified = false,
     required String category,
     required String title,
     required String content,
@@ -179,6 +186,7 @@ class MockForumRepository implements ForumRepository {
       id: _nextId('msg'),
       authorId: authorId,
       author: author,
+      authorIsVerified: authorIsVerified,
       authorAvatar: '',
       community: '',
       category: category,
@@ -241,6 +249,7 @@ class MockForumRepository implements ForumRepository {
     required String messageId,
     required String author,
     String authorId = '',
+    bool authorIsVerified = false,
     required String text,
     String? parentCommentId,
   }) async {
@@ -253,6 +262,7 @@ class MockForumRepository implements ForumRepository {
       id: _nextId('cmt'),
       authorId: authorId,
       author: author,
+      authorIsVerified: authorIsVerified,
       text: text,
       createdAt: DateTime.now(),
       parentId: parentCommentId,
@@ -455,6 +465,7 @@ class LocalForumRepository implements ForumRepository {
   Future<ForumMessage> addMessage({
     required String author,
     String authorId = '',
+    bool authorIsVerified = false,
     required String category,
     required String title,
     required String content,
@@ -463,6 +474,7 @@ class LocalForumRepository implements ForumRepository {
     final msg = await _delegate.addMessage(
       author: author,
       authorId: authorId,
+      authorIsVerified: authorIsVerified,
       category: category,
       title: title,
       content: content,
@@ -509,6 +521,7 @@ class LocalForumRepository implements ForumRepository {
     required String messageId,
     required String author,
     String authorId = '',
+    bool authorIsVerified = false,
     required String text,
     String? parentCommentId,
   }) async {
@@ -517,6 +530,7 @@ class LocalForumRepository implements ForumRepository {
       messageId: messageId,
       author: author,
       authorId: authorId,
+      authorIsVerified: authorIsVerified,
       text: text,
       parentCommentId: parentCommentId,
     );
