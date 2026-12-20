@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../domain/forum_user.dart';
@@ -33,6 +34,10 @@ bool isValidAguEmail(String email) {
 /// Abstraction over authentication so the app runs against Supabase
 /// while tests run offline with [LocalAuthService].
 abstract class AuthService {
+  /// Emits when the underlying auth session changes (e.g. Magic Link callback
+  /// completing sign-in or session sign-out).
+  Stream<void> get onAuthStateChanged;
+
   /// Returns the signed-in user if a previous session exists.
   /// Throws [BannedUserException] if the user is banned.
   Future<ForumUser?> restoreSession();
@@ -60,6 +65,16 @@ abstract class AuthService {
 /// are never overwritten from the client.
 class SupabaseAuthService implements AuthService {
   SupabaseClient get _client => Supabase.instance.client;
+
+  @override
+  Stream<void> get onAuthStateChanged => _client.auth.onAuthStateChange
+      .where(
+        (data) =>
+            data.event == AuthChangeEvent.signedIn ||
+            data.event == AuthChangeEvent.signedOut ||
+            data.event == AuthChangeEvent.tokenRefreshed,
+      )
+      .map((_) {});
 
   @override
   Future<ForumUser?> restoreSession() async {
@@ -98,6 +113,7 @@ class SupabaseAuthService implements AuthService {
     await _client.auth.signInWithOtp(
       email: email.trim().toLowerCase(),
       shouldCreateUser: true,
+      emailRedirectTo: kIsWeb ? '${Uri.base.origin}${Uri.base.path}' : null,
     );
   }
 
@@ -164,13 +180,13 @@ class SupabaseAuthService implements AuthService {
 
       final preservedRole = (existing['role'] as String?) ?? 'student';
       final existingVerified = existing['is_verified_agu'] == true;
-      final effectiveVerified = existingVerified || isVerifiedAgu;
 
+      // Only update safe fields so strict RLS policies locking `role` and
+      // `is_verified_agu` never reject the update.
       final updates = <String, dynamic>{
         'nickname': nickname,
         'avatar_color': avatarColorFor(id),
         'rules_accepted_at': nowIso,
-        if (isVerifiedAgu && !existingVerified) 'is_verified_agu': true,
       };
 
       await _client.from('profiles').update(updates).eq('id', id);
@@ -179,7 +195,7 @@ class SupabaseAuthService implements AuthService {
         id: id,
         username: nickname,
         isAdmin: preservedRole == 'admin',
-        isVerifiedAgu: effectiveVerified,
+        isVerifiedAgu: existingVerified,
       );
     }
 
@@ -215,6 +231,9 @@ class LocalAuthService implements AuthService {
     this.nextUserIsAdmin = false,
     this.nextUserIsBanned = false,
   });
+
+  @override
+  Stream<void> get onAuthStateChanged => const Stream<void>.empty();
 
   @override
   Future<ForumUser?> restoreSession() async {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/auth_service.dart';
@@ -25,9 +27,19 @@ class AuthState {
 
 class AuthNotifier extends Notifier<AuthState> {
   AuthService get _service => ref.read(authServiceProvider);
+  bool _isManualAuthInProgress = false;
 
   @override
   AuthState build() {
+    final StreamSubscription<void> sub = _service.onAuthStateChanged.listen(
+      (_) {
+        if (!_isManualAuthInProgress) {
+          _restoreSession();
+        }
+      },
+    );
+    ref.onDispose(sub.cancel);
+
     Future.microtask(_restoreSession);
     return const AuthState(isRestoring: true);
   }
@@ -60,6 +72,7 @@ class AuthNotifier extends Notifier<AuthState> {
     required String token,
     String? username,
   }) async {
+    _isManualAuthInProgress = true;
     try {
       final user = await _service.verifyAguOtp(
         email: email,
@@ -70,10 +83,13 @@ class AuthNotifier extends Notifier<AuthState> {
     } on BannedUserException {
       state = const AuthState(isBannedNotice: true);
       rethrow;
+    } finally {
+      _isManualAuthInProgress = false;
     }
   }
 
   Future<void> signInAnonymously({String? username}) async {
+    _isManualAuthInProgress = true;
     try {
       final user = await _service.signInAnonymously(
         nickname: _formatNickname(username),
@@ -82,13 +98,17 @@ class AuthNotifier extends Notifier<AuthState> {
     } on BannedUserException {
       state = const AuthState(isBannedNotice: true);
       rethrow;
+    } finally {
+      _isManualAuthInProgress = false;
     }
   }
 
   Future<void> logout() async {
+    _isManualAuthInProgress = true;
     try {
       await _service.signOut();
     } finally {
+      _isManualAuthInProgress = false;
       state = const AuthState();
     }
   }

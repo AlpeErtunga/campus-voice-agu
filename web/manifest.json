@@ -1,11 +1,11 @@
 {
-    "name": "untitled",
-    "short_name": "untitled",
+    "name": "Campus Voice — AGÜ",
+    "short_name": "Campus Voice",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FF5722",
+    "theme_color": "#FF5722",
+    "description": "AGÜ öğrencileri için anonim, yapıcı ve şeffaf kampüs forumu.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
