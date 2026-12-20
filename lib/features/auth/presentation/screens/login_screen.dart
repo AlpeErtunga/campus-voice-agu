@@ -115,9 +115,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       await ref.read(authProvider.notifier).sendAguOtp(email);
       if (mounted) {
         setState(() => _otpSent = true);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(strings.otpSentMessage)),
-        );
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            SnackBar(content: Text(strings.otpSentMessage)),
+          );
       }
     });
   }

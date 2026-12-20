@@ -13,11 +13,18 @@ import '../widgets/message_card.dart';
 class ForumHomeScreen extends ConsumerWidget {
   const ForumHomeScreen({super.key});
 
+  void _showSnackBar(BuildContext context, SnackBar snackBar) {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(snackBar);
+  }
+
   void _openAddMessagePanel(BuildContext context, WidgetRef ref) {
     final strings = ref.read(stringsProvider);
     final currentUser = ref.read(currentUserProvider);
     if (!currentUser.isVerifiedAgu) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      _showSnackBar(
+        context,
         SnackBar(
           content: Text(strings.verifyToVoteOrReport),
           duration: const Duration(seconds: 3),
@@ -50,7 +57,8 @@ class ForumHomeScreen extends ConsumerWidget {
                     content: content,
                   );
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
+                _showSnackBar(
+                  context,
                   SnackBar(
                     content: Row(
                       children: [
@@ -74,7 +82,8 @@ class ForumHomeScreen extends ConsumerWidget {
               return true;
             } on CooldownActiveException {
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
+                _showSnackBar(
+                  context,
                   SnackBar(
                     content: Text(strings.cooldownWarning),
                     behavior: SnackBarBehavior.floating,
@@ -84,7 +93,8 @@ class ForumHomeScreen extends ConsumerWidget {
               return false;
             } catch (e) {
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
+                _showSnackBar(
+                  context,
                   SnackBar(content: Text(strings.operationFailed('$e'))),
                 );
               }
@@ -251,7 +261,8 @@ class ForumHomeScreen extends ConsumerWidget {
                         final message = messages[index];
                         final isVerified = ref.read(currentUserProvider).isVerifiedAgu;
                         void showVerifyWarning() {
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          _showSnackBar(
+                            context,
                             SnackBar(
                               content: Text(strings.verifyToVoteOrReport),
                               duration: const Duration(seconds: 3),
@@ -294,7 +305,8 @@ class ForumHomeScreen extends ConsumerWidget {
                                 .read(feedProvider.notifier)
                                 .reportMessage(message.id);
                             if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              _showSnackBar(
+                                context,
                                 SnackBar(
                                   content: Text(strings.reportSubmitted),
                                   duration: const Duration(seconds: 2),

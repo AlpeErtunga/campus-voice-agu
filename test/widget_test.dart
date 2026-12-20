@@ -91,6 +91,67 @@ void main() {
   });
 
   group('Campus Voice widget tests', () {
+    Future<void> acceptRules(WidgetTester tester) async {
+      final checkbox = find.byType(Checkbox);
+      await tester.ensureVisible(checkbox);
+      await tester.pumpAndSettle();
+      await tester.tap(checkbox);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> signInDemo(WidgetTester tester) async {
+      await acceptRules(tester);
+      final demoBtn = find.text('Continue as Anonymous / Demo');
+      await tester.ensureVisible(demoBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(demoBtn);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> signInVerifiedAgu(
+      WidgetTester tester, {
+      required String nickname,
+      required String email,
+    }) async {
+      await acceptRules(tester);
+      final nickField = find.byType(TextField).first;
+      await tester.ensureVisible(nickField);
+      await tester.pumpAndSettle();
+      await tester.enterText(nickField, nickname);
+
+      final emailField = find.byType(TextField).at(1);
+      await tester.ensureVisible(emailField);
+      await tester.pumpAndSettle();
+      await tester.enterText(emailField, email);
+
+      final sendBtn = find.text('Send Verification Code');
+      await tester.ensureVisible(sendBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(sendBtn);
+      await tester.pumpAndSettle();
+
+      final otpField = find.byType(TextField).at(2);
+      await tester.ensureVisible(otpField);
+      await tester.pumpAndSettle();
+      await tester.enterText(otpField, '123456');
+
+      final verifyBtn = find.text('Verify & Sign In');
+      await tester.ensureVisible(verifyBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(verifyBtn);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> logOutViaSettings(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Log Out'), 200.0);
+      await tester.ensureVisible(find.text('Log Out'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Log Out'));
+      await tester.pumpAndSettle();
+    }
+
     testWidgets(
         'enforces rules checkbox, demo vote gate, verified voting/reporting, and DB-driven admin actions',
         (WidgetTester tester) async {
@@ -118,17 +179,8 @@ void main() {
       );
       expect(find.textContaining('Admin Code'), findsNothing);
 
-      // Rules checkbox must be checked before signing in
-      await tester.ensureVisible(find.byType(CheckboxListTile));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(CheckboxListTile));
-      await tester.pumpAndSettle();
-
       // Sign in via Quick Anonymous / Demo (read-only)
-      await tester.ensureVisible(find.text('Continue as Anonymous / Demo'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Continue as Anonymous / Demo'));
-      await tester.pumpAndSettle();
+      await signInDemo(tester);
 
       // Demo user cannot open AddMessageSheet -> sees verification SnackBar
       await tester.tap(find.byTooltip('Add Message'));
@@ -140,35 +192,12 @@ void main() {
       expect(find.byType(AddMessageSheet), findsNothing);
 
       // Log out via Settings and sign in as Verified AGÜ user (Bob)
-      await tester.tap(find.byTooltip('Settings'));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Log Out'), 200.0);
-      await tester.ensureVisible(find.text('Log Out'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Log Out'));
-      await tester.pumpAndSettle();
-
-      await tester.ensureVisible(find.byType(CheckboxListTile));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(CheckboxListTile));
-      await tester.pumpAndSettle();
-
-      await tester.ensureVisible(find.byType(TextField).first);
-      await tester.enterText(find.byType(TextField).first, 'bob');
-      await tester.enterText(
-        find.byType(TextField).at(1),
-        'bob@ogr.agu.edu.tr',
+      await logOutViaSettings(tester);
+      await signInVerifiedAgu(
+        tester,
+        nickname: 'bob',
+        email: 'bob@ogr.agu.edu.tr',
       );
-      await tester.ensureVisible(find.text('Send Verification Code'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Send Verification Code'));
-      await tester.pumpAndSettle();
-
-      await tester.enterText(find.byType(TextField).at(2), '123456');
-      await tester.ensureVisible(find.text('Verify & Sign In'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Verify & Sign In'));
-      await tester.pumpAndSettle();
 
       // Verified AGÜ user creates a post in Library (Kütüphane)
       await tester.tap(find.byTooltip('Add Message'));
@@ -192,22 +221,8 @@ void main() {
       expect(find.text('Open'), findsOneWidget);
 
       // Log out and sign in as Demo user to confirm read-only access on existing post
-      await tester.tap(find.byTooltip('Settings'));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Log Out'), 200.0);
-      await tester.ensureVisible(find.text('Log Out'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Log Out'));
-      await tester.pumpAndSettle();
-
-      await tester.ensureVisible(find.byType(CheckboxListTile));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(CheckboxListTile));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Continue as Anonymous / Demo'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Continue as Anonymous / Demo'));
-      await tester.pumpAndSettle();
+      await logOutViaSettings(tester);
+      await signInDemo(tester);
 
       // Demo user sees the post, but voting shows verification SnackBar
       expect(find.text('Campus Post'), findsOneWidget);
@@ -218,37 +233,13 @@ void main() {
         findsOneWidget,
       );
 
-      // Log out via Settings (scroll + ensureVisible)
-      await tester.tap(find.byTooltip('Settings'));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Log Out'), 200.0);
-      await tester.ensureVisible(find.text('Log Out'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Log Out'));
-      await tester.pumpAndSettle();
-
-      // Sign in as Verified AGÜ student (Alice) via OTP
-      await tester.ensureVisible(find.byType(CheckboxListTile));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(CheckboxListTile));
-      await tester.pumpAndSettle();
-
-      await tester.ensureVisible(find.byType(TextField).first);
-      await tester.enterText(find.byType(TextField).first, 'alice');
-      await tester.enterText(
-        find.byType(TextField).at(1),
-        'alice@ogr.agu.edu.tr',
+      // Log out and sign in as Verified AGÜ student (Alice) via OTP
+      await logOutViaSettings(tester);
+      await signInVerifiedAgu(
+        tester,
+        nickname: 'alice',
+        email: 'alice@ogr.agu.edu.tr',
       );
-      await tester.ensureVisible(find.text('Send Verification Code'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Send Verification Code'));
-      await tester.pumpAndSettle();
-
-      await tester.enterText(find.byType(TextField).at(2), '123456');
-      await tester.ensureVisible(find.text('Verify & Sign In'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Verify & Sign In'));
-      await tester.pumpAndSettle();
 
       // Verified AGÜ user can upvote and report
       await tester.tap(find.byTooltip('Upvote (+1)'));
@@ -264,24 +255,9 @@ void main() {
       expect(find.text('Reported'), findsOneWidget);
 
       // Log out and sign in with DB-assigned admin role (isAdmin: true)
-      await tester.tap(find.byTooltip('Settings'));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Log Out'), 200.0);
-      await tester.ensureVisible(find.text('Log Out'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Log Out'));
-      await tester.pumpAndSettle();
-
+      await logOutViaSettings(tester);
       authService.nextUserIsAdmin = true;
-
-      await tester.ensureVisible(find.byType(CheckboxListTile));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(CheckboxListTile));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Continue as Anonymous / Demo'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Continue as Anonymous / Demo'));
-      await tester.pumpAndSettle();
+      await signInDemo(tester);
 
       // Admin changes status to Resolved
       await tester.tap(find.byIcon(Icons.more_vert).first);

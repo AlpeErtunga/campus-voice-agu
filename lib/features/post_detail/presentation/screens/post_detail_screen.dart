@@ -47,12 +47,14 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
 
   void _showVerifyRequiredSnackBar() {
     final strings = ref.read(stringsProvider);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(strings.verifyToVoteOrReport),
-        duration: const Duration(seconds: 3),
-      ),
-    );
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(strings.verifyToVoteOrReport),
+          duration: const Duration(seconds: 3),
+        ),
+      );
   }
 
   void _startReply(ForumComment comment) {
@@ -110,12 +112,14 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       _commentFocusNode.unfocus();
     } on CooldownActiveException {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(strings.cooldownWarning),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(strings.cooldownWarning),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
       }
     } catch (e) {
       if (mounted) {
