@@ -112,7 +112,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
 
     _runAuth(() async {
-      await ref.read(authProvider.notifier).sendAguOtp(email);
+      await ref.read(authProvider.notifier).sendAguOtp(
+            email,
+            username: _nicknameController.text,
+          );
       if (mounted) {
         setState(() => _otpSent = true);
         ScaffoldMessenger.of(context)
@@ -234,6 +237,36 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               color: Colors.red,
                               fontWeight: FontWeight.w600,
                               fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (auth.errorMessage != null) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withAlpha(32),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.amber.shade700),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.warning_amber_rounded,
+                            color: Colors.amber.shade800),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            strings.operationFailed(auth.errorMessage!),
+                            style: TextStyle(
+                              color: isDark
+                                  ? Colors.amber.shade200
+                                  : Colors.amber.shade900,
+                              fontSize: 12.5,
                             ),
                           ),
                         ),

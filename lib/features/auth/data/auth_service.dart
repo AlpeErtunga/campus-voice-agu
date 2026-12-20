@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../domain/forum_user.dart';
@@ -42,8 +43,8 @@ abstract class AuthService {
   /// Throws [BannedUserException] if the user is banned.
   Future<ForumUser?> restoreSession();
 
-  /// Sends a 6-digit OTP to an institutional `@agu.edu.tr` / `@ogr.agu.edu.tr` email.
-  Future<void> sendAguOtp(String email);
+  /// Sends a Magic Link / OTP to an institutional `@agu.edu.tr` / `@ogr.agu.edu.tr` email.
+  Future<void> sendAguOtp(String email, {String? nickname});
 
   /// Verifies the OTP and signs in. Never writes the email to `profiles`.
   Future<ForumUser> verifyAguOtp({
@@ -64,12 +65,14 @@ abstract class AuthService {
 /// Roles (`admin` / `student`) are read exclusively from `profiles.role` and
 /// are never overwritten from the client.
 class SupabaseAuthService implements AuthService {
+  static const String _pendingNicknameKey = 'pending_agu_nickname';
   SupabaseClient get _client => Supabase.instance.client;
 
   @override
   Stream<void> get onAuthStateChanged => _client.auth.onAuthStateChange
       .where(
         (data) =>
+            data.event == AuthChangeEvent.initialSession ||
             data.event == AuthChangeEvent.signedIn ||
             data.event == AuthChangeEvent.signedOut ||
             data.event == AuthChangeEvent.tokenRefreshed,
@@ -88,9 +91,17 @@ class SupabaseAuthService implements AuthService {
         .maybeSingle();
 
     if (profile == null) {
+      final prefs = await SharedPreferences.getInstance();
+      final savedNick = prefs.getString(_pendingNicknameKey);
+      if (savedNick != null) {
+        await prefs.remove(_pendingNicknameKey);
+      }
+      final nickname = (savedNick != null && savedNick.trim().isNotEmpty)
+          ? savedNick.trim()
+          : generateStudentNickname();
       return _syncProfile(
         id: user.id,
-        nickname: generateStudentNickname(),
+        nickname: nickname,
         isVerifiedAgu: user.email != null && isValidAguEmail(user.email!),
       );
     }
@@ -109,7 +120,11 @@ class SupabaseAuthService implements AuthService {
   }
 
   @override
-  Future<void> sendAguOtp(String email) async {
+  Future<void> sendAguOtp(String email, {String? nickname}) async {
+    if (nickname != null && nickname.trim().isNotEmpty) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_pendingNicknameKey, nickname.trim());
+    }
     await _client.auth.signInWithOtp(
       email: email.trim().toLowerCase(),
       shouldCreateUser: true,
@@ -244,7 +259,7 @@ class LocalAuthService implements AuthService {
   }
 
   @override
-  Future<void> sendAguOtp(String email) async {}
+  Future<void> sendAguOtp(String email, {String? nickname}) async {}
 
   @override
   Future<ForumUser> verifyAguOtp({

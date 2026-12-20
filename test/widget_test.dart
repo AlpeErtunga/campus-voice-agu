@@ -124,7 +124,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(emailField, email);
 
-      final sendBtn = find.text('Send Verification Code');
+      final sendBtn = find.text('Send Verification Link / Code');
       await tester.ensureVisible(sendBtn);
       await tester.pumpAndSettle();
       await tester.tap(sendBtn);

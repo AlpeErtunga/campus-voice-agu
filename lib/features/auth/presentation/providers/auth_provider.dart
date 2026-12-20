@@ -15,12 +15,14 @@ class AuthState {
   final bool isLoggedIn;
   final bool isRestoring;
   final bool isBannedNotice;
+  final String? errorMessage;
   final ForumUser user;
 
   const AuthState({
     this.isLoggedIn = false,
     this.isRestoring = false,
     this.isBannedNotice = false,
+    this.errorMessage,
     this.user = ForumUser.signedOut,
   });
 }
@@ -52,8 +54,8 @@ class AuthNotifier extends Notifier<AuthState> {
           : AuthState(isLoggedIn: true, user: user);
     } on BannedUserException {
       state = const AuthState(isBannedNotice: true);
-    } catch (_) {
-      state = const AuthState();
+    } catch (e) {
+      state = AuthState(errorMessage: '$e');
     }
   }
 
@@ -63,8 +65,10 @@ class AuthNotifier extends Notifier<AuthState> {
     return trimmed.startsWith('u/') ? trimmed : 'u/$trimmed';
   }
 
-  Future<void> sendAguOtp(String email) {
-    return _service.sendAguOtp(email);
+  Future<void> sendAguOtp(String email, {String? username}) {
+    final trimmed = username?.trim() ?? '';
+    final formatted = trimmed.isEmpty ? null : _formatNickname(trimmed);
+    return _service.sendAguOtp(email, nickname: formatted);
   }
 
   Future<void> verifyAguOtp({
