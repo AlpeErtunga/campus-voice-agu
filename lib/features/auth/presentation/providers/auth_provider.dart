@@ -65,25 +65,25 @@ class AuthNotifier extends Notifier<AuthState> {
     return trimmed.startsWith('u/') ? trimmed : 'u/$trimmed';
   }
 
-  Future<void> sendAguOtp(String email, {String? username}) {
-    final trimmed = username?.trim() ?? '';
-    final formatted = trimmed.isEmpty ? null : _formatNickname(trimmed);
-    return _service.sendAguOtp(email, nickname: formatted);
-  }
-
-  Future<void> verifyAguOtp({
+  /// Returns `true` if the user is signed in immediately, or `false` if they
+  /// need to confirm their email first.
+  Future<bool> signUp({
     required String email,
-    required String token,
+    required String password,
     String? username,
   }) async {
     _isManualAuthInProgress = true;
     try {
-      final user = await _service.verifyAguOtp(
+      final result = await _service.signUpWithEmail(
         email: email,
-        token: token,
+        password: password,
         nickname: _formatNickname(username),
       );
-      state = AuthState(isLoggedIn: true, user: user);
+      if (result.user != null) {
+        state = AuthState(isLoggedIn: true, user: result.user!);
+        return true;
+      }
+      return false;
     } on BannedUserException {
       state = const AuthState(isBannedNotice: true);
       rethrow;
@@ -92,11 +92,15 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
-  Future<void> signInAnonymously({String? username}) async {
+  Future<void> signIn({
+    required String email,
+    required String password,
+  }) async {
     _isManualAuthInProgress = true;
     try {
-      final user = await _service.signInAnonymously(
-        nickname: _formatNickname(username),
+      final user = await _service.signInWithPassword(
+        email: email,
+        password: password,
       );
       state = AuthState(isLoggedIn: true, user: user);
     } on BannedUserException {

@@ -91,48 +91,53 @@ void main() {
   });
 
   group('Campus Voice widget tests', () {
-    Future<void> acceptRules(WidgetTester tester) async {
+    Future<void> signUpViaAppBar(
+      WidgetTester tester, {
+      required String username,
+      required String email,
+      String password = 'password123',
+    }) async {
+      await tester.tap(find.text('Sign In').first);
+      await tester.pumpAndSettle();
+
+      // Switch to Sign Up tab
+      await tester.tap(find.text('Sign Up').first);
+      await tester.pumpAndSettle();
+
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), username);
+      await tester.enterText(fields.at(1), email);
+      await tester.enterText(fields.at(2), password);
+
       final checkbox = find.byType(Checkbox);
       await tester.ensureVisible(checkbox);
       await tester.pumpAndSettle();
       await tester.tap(checkbox);
       await tester.pumpAndSettle();
-    }
 
-    Future<void> signInDemo(WidgetTester tester) async {
-      await acceptRules(tester);
-      final demoBtn = find.text('Continue as Anonymous / Demo');
-      await tester.ensureVisible(demoBtn);
+      final submitBtn = find.widgetWithText(FilledButton, 'Sign Up');
+      await tester.ensureVisible(submitBtn);
       await tester.pumpAndSettle();
-      await tester.tap(demoBtn);
+      await tester.tap(submitBtn);
       await tester.pumpAndSettle();
     }
 
-    Future<void> signInVerifiedAgu(
-      WidgetTester tester,
-      LocalAuthService authService, {
-      required String nickname,
+    Future<void> signInViaAppBar(
+      WidgetTester tester, {
       required String email,
+      String password = 'password123',
     }) async {
-      await acceptRules(tester);
-      final nickField = find.byType(TextField).first;
-      await tester.ensureVisible(nickField);
-      await tester.pumpAndSettle();
-      await tester.enterText(nickField, nickname);
-
-      final emailField = find.byType(TextField).at(1);
-      await tester.ensureVisible(emailField);
-      await tester.pumpAndSettle();
-      await tester.enterText(emailField, email);
-
-      final sendBtn = find.text('Send Sign-In Link');
-      await tester.ensureVisible(sendBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(sendBtn);
+      await tester.tap(find.text('Sign In').first);
       await tester.pumpAndSettle();
 
-      // Simulate user clicking the Magic Link from their @agu.edu.tr email
-      authService.completeMagicLinkSignIn();
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), email);
+      await tester.enterText(fields.at(1), password);
+
+      final submitBtn = find.widgetWithText(FilledButton, 'Sign In');
+      await tester.ensureVisible(submitBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(submitBtn);
       await tester.pumpAndSettle();
     }
 
@@ -147,7 +152,7 @@ void main() {
     }
 
     testWidgets(
-        'enforces rules checkbox, demo vote gate, verified voting/reporting, and DB-driven admin actions',
+        'opens directly into feed, enforces read-only guest mode, supports AGÜ sign-up/in with username, and DB-driven admin actions',
         (WidgetTester tester) async {
       final authService = LocalAuthService();
 
@@ -163,38 +168,27 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Login screen shows Campus Voice, read-only subtitle, and no Admin Code field
+      // Opens directly into Campus Voice feed (zero friction)
       expect(find.text('Campus Voice'), findsOneWidget);
-      expect(
-        find.text(
-          'Read-only preview mode (@agu.edu.tr required to post or vote)',
-        ),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Admin Code'), findsNothing);
+      expect(find.text('Sign In'), findsOneWidget);
 
-      // Sign in via Quick Anonymous / Demo (read-only)
-      await signInDemo(tester);
-
-      // Demo user cannot open AddMessageSheet -> sees verification SnackBar
+      // Guest cannot open AddMessageSheet -> sees sign-in SnackBar
       await tester.tap(find.byTooltip('Add Message'));
       await tester.pumpAndSettle();
       expect(
-        find.text('Verify your @agu.edu.tr email to post, comment, or vote.'),
+        find.text('Sign in with your @agu.edu.tr email to post, comment, or vote.'),
         findsOneWidget,
       );
       expect(find.byType(AddMessageSheet), findsNothing);
 
-      // Log out via Settings and sign in as Verified AGÜ user (Bob)
-      await logOutViaSettings(tester);
-      await signInVerifiedAgu(
+      // Sign up as Bob with Username + AGÜ email + Password
+      await signUpViaAppBar(
         tester,
-        authService,
-        nickname: 'bob',
+        username: 'bob',
         email: 'bob@ogr.agu.edu.tr',
       );
 
-      // Verified AGÜ user creates a post in Library (Kütüphane)
+      // Bob creates a post in Library (Kütüphane)
       await tester.tap(find.byTooltip('Add Message'));
       await tester.pumpAndSettle();
 
@@ -213,31 +207,26 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Campus Post'), findsOneWidget);
+      expect(find.text('u/bob'), findsOneWidget);
       expect(find.text('Open'), findsOneWidget);
 
-      // Log out and sign in as Demo user to confirm read-only access on existing post
+      // Log out -> guest can read Campus Post immediately, but cannot vote
       await logOutViaSettings(tester);
-      await signInDemo(tester);
-
-      // Demo user sees the post, but voting shows verification SnackBar
       expect(find.text('Campus Post'), findsOneWidget);
       await tester.tap(find.byTooltip('Upvote (+1)'));
       await tester.pumpAndSettle();
       expect(
-        find.text('Verify your @agu.edu.tr email to post, comment, or vote.'),
+        find.text('Sign in with your @agu.edu.tr email to post, comment, or vote.'),
         findsOneWidget,
       );
 
-      // Log out and sign in as Verified AGÜ student (Alice) via Magic Link
-      await logOutViaSettings(tester);
-      await signInVerifiedAgu(
+      // Sign up as Alice -> can upvote and report
+      await signUpViaAppBar(
         tester,
-        authService,
-        nickname: 'alice',
+        username: 'alice',
         email: 'alice@ogr.agu.edu.tr',
       );
 
-      // Verified AGÜ user can upvote and report
       await tester.tap(find.byTooltip('Upvote (+1)'));
       await tester.pumpAndSettle();
       expect(find.text('1'), findsWidgets);
@@ -250,10 +239,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Reported'), findsOneWidget);
 
-      // Log out and sign in with DB-assigned admin role (isAdmin: true)
+      // Log out and sign in as DB-assigned admin (isAdmin: true)
       await logOutViaSettings(tester);
       authService.nextUserIsAdmin = true;
-      await signInDemo(tester);
+      await signInViaAppBar(tester, email: 'admin@agu.edu.tr');
 
       // Admin changes status to Resolved
       await tester.tap(find.byIcon(Icons.more_vert).first);

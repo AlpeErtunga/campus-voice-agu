@@ -11,6 +11,16 @@ class BannedUserException implements Exception {
   const BannedUserException();
 }
 
+class SignUpResult {
+  final ForumUser? user;
+  final bool needsEmailConfirmation;
+
+  const SignUpResult({
+    this.user,
+    this.needsEmailConfirmation = false,
+  });
+}
+
 const List<String> _avatarColors = [
   '#FF5722',
   '#2196F3',
@@ -36,33 +46,30 @@ bool isValidAguEmail(String email) {
 /// Abstraction over authentication so the app runs against Supabase
 /// while tests run offline with [LocalAuthService].
 abstract class AuthService {
-  /// Emits when the underlying auth session changes (e.g. Magic Link callback
-  /// completing sign-in or session sign-out).
   Stream<void> get onAuthStateChanged;
 
   /// Returns the signed-in user if a previous session exists.
   /// Throws [BannedUserException] if the user is banned.
   Future<ForumUser?> restoreSession();
 
-  /// Sends a Magic Link / OTP to an institutional `@agu.edu.tr` / `@ogr.agu.edu.tr` email.
-  Future<void> sendAguOtp(String email, {String? nickname});
-
-  /// Verifies the OTP and signs in. Never writes the email to `profiles`.
-  Future<ForumUser> verifyAguOtp({
+  /// Creates an account with an institutional `@agu.edu.tr` / `@ogr.agu.edu.tr`
+  /// email, password, and chosen nickname. Email is never written to `profiles`.
+  Future<SignUpResult> signUpWithEmail({
     required String email,
-    required String token,
+    required String password,
     required String nickname,
   });
 
-  /// Quick anonymous / demo sign-in (`is_verified_agu: false`).
-  Future<ForumUser> signInAnonymously({
-    required String nickname,
+  /// Signs in with an existing `@agu.edu.tr` / `@ogr.agu.edu.tr` email + password.
+  Future<ForumUser> signInWithPassword({
+    required String email,
+    required String password,
   });
 
   Future<void> signOut();
 }
 
-/// Supabase Auth (Email OTP + Anonymous Auth) backed by `profiles` table.
+/// Supabase Email+Password Auth backed by `profiles` table.
 /// Roles (`admin` / `student`) are read exclusively from `profiles.role` and
 /// are never overwritten from the client.
 class SupabaseAuthService implements AuthService {
@@ -79,6 +86,12 @@ class SupabaseAuthService implements AuthService {
             data.event == AuthChangeEvent.tokenRefreshed,
       )
       .map((_) {});
+
+  String _webRedirectUrl() {
+    final path =
+        Uri.base.path.endsWith('/') ? Uri.base.path : '${Uri.base.path}/';
+    return '${Uri.base.origin}$path';
+  }
 
   @override
   Future<ForumUser?> restoreSession() async {
@@ -97,9 +110,13 @@ class SupabaseAuthService implements AuthService {
       if (savedNick != null) {
         await prefs.remove(_pendingNicknameKey);
       }
+      final metaNick = user.userMetadata?['nickname'] as String?;
       final nickname = (savedNick != null && savedNick.trim().isNotEmpty)
           ? savedNick.trim()
-          : generateStudentNickname();
+          : (metaNick != null && metaNick.trim().isNotEmpty
+              ? metaNick.trim()
+              : generateStudentNickname());
+
       return _syncProfile(
         id: user.id,
         nickname: nickname,
@@ -120,71 +137,73 @@ class SupabaseAuthService implements AuthService {
     );
   }
 
-  String _webRedirectUrl() {
-    final path =
-        Uri.base.path.endsWith('/') ? Uri.base.path : '${Uri.base.path}/';
-    return '${Uri.base.origin}$path';
-  }
-
   @override
-  Future<void> sendAguOtp(String email, {String? nickname}) async {
-    if (nickname != null && nickname.trim().isNotEmpty) {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_pendingNicknameKey, nickname.trim());
-    }
-    await _client.auth.signInWithOtp(
-      email: email.trim().toLowerCase(),
-      shouldCreateUser: true,
-      emailRedirectTo: kIsWeb ? _webRedirectUrl() : null,
-    );
-  }
-
-  @override
-  Future<ForumUser> verifyAguOtp({
+  Future<SignUpResult> signUpWithEmail({
     required String email,
-    required String token,
+    required String password,
     required String nickname,
   }) async {
-    final response = await _client.auth.verifyOTP(
-      email: email.trim().toLowerCase(),
-      token: token.trim(),
-      type: OtpType.email,
+    final normalizedEmail = email.trim().toLowerCase();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_pendingNicknameKey, nickname);
+
+    final response = await _client.auth.signUp(
+      email: normalizedEmail,
+      password: password,
+      emailRedirectTo: kIsWeb ? _webRedirectUrl() : null,
+      data: {'nickname': nickname},
+    );
+
+    // If email confirmation is enabled in Supabase, session will be null until
+    // the user clicks the confirmation link.
+    if (response.session == null) {
+      return const SignUpResult(needsEmailConfirmation: true);
+    }
+
+    final user = response.user ?? _client.auth.currentUser;
+    if (user == null) {
+      throw const AuthException('Sign up failed');
+    }
+
+    await prefs.remove(_pendingNicknameKey);
+    final forumUser = await _syncProfile(
+      id: user.id,
+      nickname: nickname,
+      isVerifiedAgu: isValidAguEmail(normalizedEmail),
+    );
+    return SignUpResult(user: forumUser);
+  }
+
+  @override
+  Future<ForumUser> signInWithPassword({
+    required String email,
+    required String password,
+  }) async {
+    final normalizedEmail = email.trim().toLowerCase();
+    final response = await _client.auth.signInWithPassword(
+      email: normalizedEmail,
+      password: password,
     );
     final user = response.user ?? _client.auth.currentUser;
     if (user == null) {
-      throw const AuthException('OTP verification failed');
+      throw const AuthException('Sign in failed');
     }
+
+    final metaNick = user.userMetadata?['nickname'] as String?;
     return _syncProfile(
       id: user.id,
-      nickname: nickname,
-      isVerifiedAgu: true,
+      nickname: (metaNick != null && metaNick.trim().isNotEmpty)
+          ? metaNick.trim()
+          : null,
+      isVerifiedAgu: isValidAguEmail(normalizedEmail),
     );
   }
 
-  @override
-  Future<ForumUser> signInAnonymously({
-    required String nickname,
-  }) async {
-    var user = _client.auth.currentUser;
-    if (user == null) {
-      final response = await _client.auth.signInAnonymously();
-      user = response.user;
-    }
-    if (user == null) {
-      throw const AuthException('Anonymous sign-in failed');
-    }
-    return _syncProfile(
-      id: user.id,
-      nickname: nickname,
-      isVerifiedAgu: false,
-    );
-  }
-
-  /// Creates or updates `profiles` WITHOUT overwriting existing `role` or
-  /// downgrading `is_verified_agu`. Never stores any email address.
+  /// Creates or reads `profiles` WITHOUT overwriting existing `role` or
+  /// `is_verified_agu`. Never stores any email address.
   Future<ForumUser> _syncProfile({
     required String id,
-    required String nickname,
+    String? nickname,
     required bool isVerifiedAgu,
   }) async {
     final nowIso = DateTime.now().toUtc().toIso8601String();
@@ -202,28 +221,24 @@ class SupabaseAuthService implements AuthService {
 
       final preservedRole = (existing['role'] as String?) ?? 'student';
       final existingVerified = existing['is_verified_agu'] == true;
-
-      // Only update safe fields so strict RLS policies locking `role` and
-      // `is_verified_agu` never reject the update.
-      final updates = <String, dynamic>{
-        'nickname': nickname,
-        'avatar_color': avatarColorFor(id),
-        'rules_accepted_at': nowIso,
-      };
-
-      await _client.from('profiles').update(updates).eq('id', id);
+      final existingNickname =
+          (existing['nickname'] as String?) ?? generateStudentNickname();
 
       return ForumUser(
         id: id,
-        username: nickname,
+        username: existingNickname,
         isAdmin: preservedRole == 'admin',
         isVerifiedAgu: existingVerified,
       );
     }
 
+    final finalNickname = (nickname != null && nickname.trim().isNotEmpty)
+        ? nickname.trim()
+        : generateStudentNickname();
+
     await _client.from('profiles').insert({
       'id': id,
-      'nickname': nickname,
+      'nickname': finalNickname,
       'role': 'student',
       'is_verified_agu': isVerifiedAgu,
       'avatar_color': avatarColorFor(id),
@@ -232,7 +247,7 @@ class SupabaseAuthService implements AuthService {
 
     return ForumUser(
       id: id,
-      username: nickname,
+      username: finalNickname,
       isAdmin: false,
       isVerifiedAgu: isVerifiedAgu,
     );
@@ -247,9 +262,7 @@ class LocalAuthService implements AuthService {
   ForumUser? presetUser;
   bool nextUserIsAdmin;
   bool nextUserIsBanned;
-  final StreamController<void> _authController =
-      StreamController<void>.broadcast();
-  String? _pendingNickname;
+  final Map<String, ForumUser> _accounts = {};
 
   LocalAuthService({
     this.presetUser,
@@ -258,20 +271,7 @@ class LocalAuthService implements AuthService {
   });
 
   @override
-  Stream<void> get onAuthStateChanged => _authController.stream;
-
-  /// Simulates clicking the Magic Link sent to an `@agu.edu.tr` email.
-  void completeMagicLinkSignIn() {
-    final nickname = _pendingNickname ?? generateStudentNickname();
-    _pendingNickname = null;
-    presetUser = ForumUser(
-      id: 'local_verified_$nickname',
-      username: nickname,
-      isAdmin: nextUserIsAdmin,
-      isVerifiedAgu: true,
-    );
-    _authController.add(null);
-  }
+  Stream<void> get onAuthStateChanged => const Stream<void>.empty();
 
   @override
   Future<ForumUser?> restoreSession() async {
@@ -282,40 +282,51 @@ class LocalAuthService implements AuthService {
   }
 
   @override
-  Future<void> sendAguOtp(String email, {String? nickname}) async {
-    _pendingNickname = nickname;
-  }
-
-  @override
-  Future<ForumUser> verifyAguOtp({
+  Future<SignUpResult> signUpWithEmail({
     required String email,
-    required String token,
+    required String password,
     required String nickname,
   }) async {
     if (nextUserIsBanned) {
       throw const BannedUserException();
     }
-    return ForumUser(
-      id: 'local_verified_$nickname',
+    final user = ForumUser(
+      id: 'local_${email.trim().toLowerCase()}',
       username: nickname,
       isAdmin: nextUserIsAdmin,
-      isVerifiedAgu: true,
+      isVerifiedAgu: isValidAguEmail(email),
     );
+    _accounts[email.trim().toLowerCase()] = user;
+    presetUser = user;
+    return SignUpResult(user: user);
   }
 
   @override
-  Future<ForumUser> signInAnonymously({
-    required String nickname,
+  Future<ForumUser> signInWithPassword({
+    required String email,
+    required String password,
   }) async {
     if (nextUserIsBanned) {
       throw const BannedUserException();
     }
-    return ForumUser(
-      id: 'local_demo_$nickname',
-      username: nickname,
-      isAdmin: nextUserIsAdmin,
-      isVerifiedAgu: false,
-    );
+    final key = email.trim().toLowerCase();
+    final existing = _accounts[key];
+    final user = existing != null
+        ? ForumUser(
+            id: existing.id,
+            username: existing.username,
+            isAdmin: nextUserIsAdmin || existing.isAdmin,
+            isVerifiedAgu: existing.isVerifiedAgu,
+          )
+        : ForumUser(
+            id: 'local_$key',
+            username: 'u/${key.split('@').first}',
+            isAdmin: nextUserIsAdmin,
+            isVerifiedAgu: isValidAguEmail(key),
+          );
+    _accounts[key] = user;
+    presetUser = user;
+    return user;
   }
 
   @override

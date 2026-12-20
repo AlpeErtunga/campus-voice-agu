@@ -4,6 +4,7 @@ import '../../../../core/utils/color_utils.dart';
 import '../../../../core/widgets/forum_badges.dart';
 import '../../../../core/widgets/responsive_body.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../auth/presentation/screens/login_screen.dart';
 import '../../../feed/domain/models/forum_message.dart';
 import '../../../feed/presentation/providers/feed_provider.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
@@ -53,6 +54,15 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
         SnackBar(
           content: Text(strings.verifyToVoteOrReport),
           duration: const Duration(seconds: 3),
+          action: SnackBarAction(
+            label: strings.signInTab,
+            onPressed: () {
+              ScaffoldMessenger.of(context).clearSnackBars();
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const LoginScreen()),
+              );
+            },
+          ),
         ),
       );
   }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/widgets/responsive_body.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../auth/presentation/screens/login_screen.dart';
 import '../../../post_detail/presentation/screens/post_detail_screen.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../../settings/presentation/screens/settings_screen.dart';
@@ -19,17 +20,35 @@ class ForumHomeScreen extends ConsumerWidget {
       ..showSnackBar(snackBar);
   }
 
+  void _openLogin(BuildContext context) {
+    ScaffoldMessenger.of(context).clearSnackBars();
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const LoginScreen(),
+      ),
+    );
+  }
+
+  void _showVerifyRequired(BuildContext context, WidgetRef ref) {
+    final strings = ref.read(stringsProvider);
+    _showSnackBar(
+      context,
+      SnackBar(
+        content: Text(strings.verifyToVoteOrReport),
+        duration: const Duration(seconds: 3),
+        action: SnackBarAction(
+          label: strings.signInTab,
+          onPressed: () => _openLogin(context),
+        ),
+      ),
+    );
+  }
+
   void _openAddMessagePanel(BuildContext context, WidgetRef ref) {
     final strings = ref.read(stringsProvider);
     final currentUser = ref.read(currentUserProvider);
     if (!currentUser.isVerifiedAgu) {
-      _showSnackBar(
-        context,
-        SnackBar(
-          content: Text(strings.verifyToVoteOrReport),
-          duration: const Duration(seconds: 3),
-        ),
-      );
+      _showVerifyRequired(context, ref);
       return;
     }
 
@@ -130,6 +149,7 @@ class ForumHomeScreen extends ConsumerWidget {
     final selectedCategory = ref.watch(selectedCategoryProvider);
     final sortOrder = ref.watch(feedSortOrderProvider);
     final strings = ref.watch(stringsProvider);
+    final isLoggedIn = ref.watch(authProvider.select((s) => s.isLoggedIn));
 
     return Scaffold(
       appBar: AppBar(
@@ -138,7 +158,7 @@ class ForumHomeScreen extends ConsumerWidget {
             Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: Colors.deepOrange,
+                color: theme.colorScheme.primary,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: const Icon(
@@ -149,15 +169,28 @@ class ForumHomeScreen extends ConsumerWidget {
             ),
             const SizedBox(width: 10),
             Text(
-              strings.home,
+              strings.appTitle,
               style: const TextStyle(
                 fontWeight: FontWeight.bold,
-                fontSize: 20,
+                fontSize: 19,
               ),
             ),
           ],
         ),
         actions: [
+          if (!isLoggedIn)
+            Padding(
+              padding: const EdgeInsets.only(right: 4.0),
+              child: FilledButton.tonalIcon(
+                onPressed: () => _openLogin(context),
+                icon: const Icon(Icons.login_rounded, size: 17),
+                label: Text(strings.signInTab),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+            ),
           IconButton(
             tooltip: strings.settingsTooltip,
             icon: const Icon(Icons.settings_outlined),
@@ -261,15 +294,8 @@ class ForumHomeScreen extends ConsumerWidget {
                       itemBuilder: (context, index) {
                         final message = messages[index];
                         final isVerified = ref.read(currentUserProvider).isVerifiedAgu;
-                        void showVerifyWarning() {
-                          _showSnackBar(
-                            context,
-                            SnackBar(
-                              content: Text(strings.verifyToVoteOrReport),
-                              duration: const Duration(seconds: 3),
-                            ),
-                          );
-                        }
+                        void showVerifyWarning() =>
+                            _showVerifyRequired(context, ref);
 
                         return MessageCard(
                           key: ValueKey(message.id),

@@ -4,7 +4,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/config/supabase_config.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/providers/auth_provider.dart';
-import 'features/auth/presentation/screens/login_screen.dart';
 import 'features/feed/presentation/screens/feed_screen.dart';
 import 'features/settings/presentation/providers/settings_provider.dart';
 
@@ -33,16 +32,7 @@ class ForumApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final strings = ref.watch(stringsProvider);
-    final auth = ref.watch(authProvider);
-
-    final Widget home;
-    if (auth.isRestoring) {
-      home = const _SplashScreen();
-    } else if (auth.isLoggedIn) {
-      home = const ForumHomeScreen();
-    } else {
-      home = const LoginScreen();
-    }
+    final isRestoring = ref.watch(authProvider.select((s) => s.isRestoring));
 
     return MaterialApp(
       title: strings.appTitle,
@@ -50,7 +40,7 @@ class ForumApp extends ConsumerWidget {
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: settings.themeMode,
-      home: home,
+      home: isRestoring ? const _SplashScreen() : const ForumHomeScreen(),
     );
   }
 }

@@ -29,47 +29,34 @@ class AppStrings {
   String get home => isTr ? 'Ana Sayfa' : 'Home';
   String get settings => isTr ? 'Ayarlar' : 'Settings';
 
-  // Login Screen
+  // Login / Sign Up Screen
   String get loginWelcome => 'Campus Voice';
   String get loginSubtitle => isTr
-      ? 'AGÜ kampüs öneri ve tartışmalarına katılmak için giriş yap.'
-      : 'Sign in to join AGÜ campus suggestions and discussions.';
-  String get nicknameLabel =>
-      isTr ? 'Takma Ad (Opsiyonel)' : 'Nickname (Optional)';
+      ? 'AGÜ kampüs öneri ve tartışmalarına katıl.'
+      : 'Join AGÜ campus suggestions and discussions.';
+  String get signInTab => isTr ? 'Giriş Yap' : 'Sign In';
+  String get signUpTab => isTr ? 'Kayıt Ol' : 'Sign Up';
+  String get nicknameLabel => isTr ? 'Kullanıcı Adı' : 'Username';
   String get nicknameHint =>
-      isTr ? 'örn. u/AGU_Ogrenci veya boş bırak' : 'e.g. u/AGU_Student or blank';
-  String get aguLoginTitle =>
-      isTr ? 'AGÜ Öğrenci / Mensup Girişi' : 'AGÜ Student / Member Sign In';
+      isTr ? 'örn. u/ogrenci (boş bırakılabilir)' : 'e.g. u/student (optional)';
   String get aguEmailLabel =>
       isTr ? 'AGÜ E-posta Adresi' : 'AGÜ Email Address';
   String get aguEmailHint => 'ad.soyad@agu.edu.tr';
+  String get passwordLabel => isTr ? 'Şifre' : 'Password';
+  String get passwordHint => isTr ? 'En az 6 karakter' : 'At least 6 characters';
   String get invalidAguEmail => isTr
       ? 'Lütfen geçerli bir @agu.edu.tr veya @ogr.agu.edu.tr e-posta adresi girin.'
       : 'Please enter a valid @agu.edu.tr or @ogr.agu.edu.tr email address.';
-  String get sendOtpButton =>
-      isTr ? 'Giriş Linki Gönder' : 'Send Sign-In Link';
-  String get resendOtpButton => isTr ? 'Linki Tekrar Gönder' : 'Resend Link';
-  String get otpSentMessage => isTr
-      ? 'Giriş linki e-postana gönderildi! Mailindeki bağlantıya tıklayarak giriş yapabilirsin.'
-      : 'Sign-in link sent! Click the link in your email to sign in automatically.';
-  String get magicLinkSentHint => isTr
-      ? 'E-posta kutunu (ve gereksiz/spam klasörünü) kontrol et. Gelen linke tıkladığında Campus Voice otomatik olarak açılacaktır.'
-      : 'Check your inbox (and spam folder). Click the sign-in link and Campus Voice will log you in automatically.';
-  String get otpCodeLabel =>
-      isTr ? '6 Haneli Doğrulama Kodu' : '6-Digit Verification Code';
-  String get otpCodeHint => '123456';
-  String get invalidOtpCode => isTr
-      ? 'Lütfen e-postana gelen 6 haneli kodu gir.'
-      : 'Please enter the 6-digit code sent to your email.';
-  String get verifyAndLoginButton =>
-      isTr ? 'Doğrula ve Giriş Yap' : 'Verify & Sign In';
-  String get quickDemoTitle =>
-      isTr ? 'Hızlı Anonim / Demo Girişi' : 'Quick Anonymous / Demo Sign In';
-  String get quickDemoButton =>
-      isTr ? 'Hızlı Anonim / Demo Giriş Yap' : 'Continue as Anonymous / Demo';
-  String get quickDemoReadOnlySubtitle => isTr
-      ? 'Sadece okuma modu (paylaşım ve oylama için @agu.edu.tr gerekir)'
-      : 'Read-only preview mode (@agu.edu.tr required to post or vote)';
+  String get invalidPassword => isTr
+      ? 'Şifre en az 6 karakter olmalıdır.'
+      : 'Password must be at least 6 characters.';
+  String get signUpConfirmationSent => isTr
+      ? 'Kayıt başarılı! E-postana gelen doğrulama bağlantısına tıklayıp giriş yapabilirsin.'
+      : 'Account created! Click the confirmation link sent to your email, then sign in.';
+  String get notSignedIn => isTr ? 'Misafir (Salt Okunur)' : 'Guest (Read-Only)';
+  String get signInToParticipate => isTr
+      ? 'Paylaşım, yorum ve oylama için AGÜ hesabınla giriş yap.'
+      : 'Sign in with your AGÜ account to post, comment, or vote.';
   String get rulesLinkText => isTr
       ? 'Topluluk Kurallarını ve Gizlilik İlkelerini'
       : 'Community Guidelines and Privacy Policy';
@@ -103,8 +90,8 @@ class AppStrings {
       ? 'Çok hızlı paylaşım yapıyorsunuz, lütfen birkaç saniye bekleyin.'
       : 'You are posting too fast, please wait a few seconds.';
   String get verifyToVoteOrReport => isTr
-      ? 'Bu işlem için @agu.edu.tr e-postanızla doğrulama yapmalısınız.'
-      : 'Verify your @agu.edu.tr email to post, comment, or vote.';
+      ? 'Bu işlem için @agu.edu.tr hesabınızla giriş yapmalısınız.'
+      : 'Sign in with your @agu.edu.tr email to post, comment, or vote.';
   String operationFailed(String error) =>
       isTr ? 'İşlem başarısız: $error' : 'Operation failed: $error';
 

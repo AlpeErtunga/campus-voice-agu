@@ -4,6 +4,7 @@ import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/widgets/forum_badges.dart';
 import '../../../../core/widgets/responsive_body.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../auth/presentation/screens/login_screen.dart';
 import '../../../feed/presentation/providers/feed_provider.dart';
 import '../providers/settings_provider.dart';
 
@@ -14,7 +15,8 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final strings = ref.watch(stringsProvider);
-    final user = ref.watch(currentUserProvider);
+    final auth = ref.watch(authProvider);
+    final user = auth.user;
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -121,65 +123,35 @@ class SettingsScreen extends ConsumerWidget {
                 }).toList(),
               ),
             ),
-            const SizedBox(height: 20),
-            _SectionTitle(title: strings.demoDataSection),
-            const SizedBox(height: 8),
-            Card(
-              elevation: 0.5,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(
-                      Icons.dataset_outlined,
-                      color: Colors.deepOrange,
-                    ),
-                    title: Text(strings.loadSampleAguData),
-                    subtitle: Text(
-                      strings.loadSampleAguSubtitle,
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    onTap: () async {
-                      try {
-                        await ref
-                            .read(feedProvider.notifier)
-                            .loadSampleAguData();
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(strings.sampleDataLoaded)),
-                          );
-                        }
-                      } catch (e) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(strings.operationFailed('$e')),
-                            ),
-                          );
-                        }
-                      }
-                    },
-                  ),
-                  if (user.isAdmin) ...[
-                    const Divider(height: 1),
+            if (auth.isLoggedIn && (user.isVerifiedAgu || user.isAdmin)) ...[
+              const SizedBox(height: 20),
+              _SectionTitle(title: strings.demoDataSection),
+              const SizedBox(height: 8),
+              Card(
+                elevation: 0.5,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Column(
+                  children: [
                     ListTile(
                       leading: const Icon(
-                        Icons.delete_sweep_outlined,
-                        color: Colors.red,
+                        Icons.dataset_outlined,
+                        color: Colors.deepOrange,
                       ),
-                      title: Text(strings.resetAllData),
+                      title: Text(strings.loadSampleAguData),
                       subtitle: Text(
-                        strings.resetAllDataSubtitle,
+                        strings.loadSampleAguSubtitle,
                         style: const TextStyle(fontSize: 12),
                       ),
                       onTap: () async {
                         try {
-                          await ref.read(feedProvider.notifier).clearAllData();
+                          await ref
+                              .read(feedProvider.notifier)
+                              .loadSampleAguData();
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(strings.allDataCleared)),
+                              SnackBar(content: Text(strings.sampleDataLoaded)),
                             );
                           }
                         } catch (e) {
@@ -193,10 +165,44 @@ class SettingsScreen extends ConsumerWidget {
                         }
                       },
                     ),
+                    if (user.isAdmin) ...[
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(
+                          Icons.delete_sweep_outlined,
+                          color: Colors.red,
+                        ),
+                        title: Text(strings.resetAllData),
+                        subtitle: Text(
+                          strings.resetAllDataSubtitle,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        onTap: () async {
+                          try {
+                            await ref
+                                .read(feedProvider.notifier)
+                                .clearAllData();
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(strings.allDataCleared)),
+                              );
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(strings.operationFailed('$e')),
+                                ),
+                              );
+                            }
+                          }
+                        },
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
+            ],
             const SizedBox(height: 20),
             _SectionTitle(title: strings.account),
             const SizedBox(height: 8),
@@ -205,61 +211,87 @@ class SettingsScreen extends ConsumerWidget {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: theme.colorScheme.primaryContainer,
-                  child: Icon(
-                    Icons.person_outline,
-                    color: theme.colorScheme.onPrimaryContainer,
-                  ),
-                ),
-                title: Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      user.username,
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    if (user.isVerifiedAgu)
-                      VerifiedAguBadge(
-                        label: strings.verifiedAguBadge,
-                        tooltip: strings.verifiedAguBadge,
+              child: auth.isLoggedIn
+                  ? ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: theme.colorScheme.primaryContainer,
+                        child: Icon(
+                          Icons.person_outline,
+                          color: theme.colorScheme.onPrimaryContainer,
+                        ),
                       ),
-                    if (user.isAdmin)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.deepOrange.withAlpha(35),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          strings.adminBadge,
-                          style: const TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.deepOrange,
+                      title: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            user.username,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
-                        ),
+                          if (user.isVerifiedAgu)
+                            VerifiedAguBadge(
+                              label: strings.verifiedAguBadge,
+                              tooltip: strings.verifiedAguBadge,
+                            ),
+                          if (user.isAdmin)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.deepOrange.withAlpha(35),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                strings.adminBadge,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.deepOrange,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
-                  ],
-                ),
-                subtitle: Text(strings.signedInAs),
-                trailing: TextButton.icon(
-                  onPressed: () async {
-                    await ref.read(authProvider.notifier).logout();
-                    if (context.mounted) {
-                      Navigator.of(context).popUntil((route) => route.isFirst);
-                    }
-                  },
-                  icon: const Icon(Icons.logout_rounded, size: 18),
-                  label: Text(strings.logOut),
-                ),
-              ),
+                      subtitle: Text(strings.signedInAs),
+                      trailing: TextButton.icon(
+                        onPressed: () async {
+                          await ref.read(authProvider.notifier).logout();
+                          if (context.mounted) {
+                            Navigator.of(context)
+                                .popUntil((route) => route.isFirst);
+                          }
+                        },
+                        icon: const Icon(Icons.logout_rounded, size: 18),
+                        label: Text(strings.logOut),
+                      ),
+                    )
+                  : ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: theme.colorScheme.surfaceContainerHigh,
+                        child: const Icon(Icons.person_outline),
+                      ),
+                      title: Text(
+                        strings.notSignedIn,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      subtitle: Text(
+                        strings.signInToParticipate,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      trailing: FilledButton(
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const LoginScreen(),
+                            ),
+                          );
+                        },
+                        child: Text(strings.signInTab),
+                      ),
+                    ),
             ),
           ],
         ),
