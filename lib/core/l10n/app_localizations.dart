@@ -47,11 +47,14 @@ class AppStrings {
       ? 'Lütfen geçerli bir @agu.edu.tr veya @ogr.agu.edu.tr e-posta adresi girin.'
       : 'Please enter a valid @agu.edu.tr or @ogr.agu.edu.tr email address.';
   String get sendOtpButton =>
-      isTr ? 'Doğrulama Linki / Kodu Gönder' : 'Send Verification Link / Code';
-  String get resendOtpButton => isTr ? 'Tekrar Gönder' : 'Resend';
+      isTr ? 'Giriş Linki Gönder' : 'Send Sign-In Link';
+  String get resendOtpButton => isTr ? 'Linki Tekrar Gönder' : 'Resend Link';
   String get otpSentMessage => isTr
-      ? 'Doğrulama linki e-postana gönderildi! Mailindeki bağlantıya tıklayarak (veya kod geldiyse aşağıya girerek) giriş yapabilirsin.'
-      : 'Verification link sent! Click the link in your email (or enter the 6-digit code below if provided).';
+      ? 'Giriş linki e-postana gönderildi! Mailindeki bağlantıya tıklayarak giriş yapabilirsin.'
+      : 'Sign-in link sent! Click the link in your email to sign in automatically.';
+  String get magicLinkSentHint => isTr
+      ? 'E-posta kutunu (ve gereksiz/spam klasörünü) kontrol et. Gelen linke tıkladığında Campus Voice otomatik olarak açılacaktır.'
+      : 'Check your inbox (and spam folder). Click the sign-in link and Campus Voice will log you in automatically.';
   String get otpCodeLabel =>
       isTr ? '6 Haneli Doğrulama Kodu' : '6-Digit Verification Code';
   String get otpCodeHint => '123456';

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -119,6 +120,12 @@ class SupabaseAuthService implements AuthService {
     );
   }
 
+  String _webRedirectUrl() {
+    final path =
+        Uri.base.path.endsWith('/') ? Uri.base.path : '${Uri.base.path}/';
+    return '${Uri.base.origin}$path';
+  }
+
   @override
   Future<void> sendAguOtp(String email, {String? nickname}) async {
     if (nickname != null && nickname.trim().isNotEmpty) {
@@ -128,7 +135,7 @@ class SupabaseAuthService implements AuthService {
     await _client.auth.signInWithOtp(
       email: email.trim().toLowerCase(),
       shouldCreateUser: true,
-      emailRedirectTo: kIsWeb ? '${Uri.base.origin}${Uri.base.path}' : null,
+      emailRedirectTo: kIsWeb ? _webRedirectUrl() : null,
     );
   }
 
@@ -240,6 +247,9 @@ class LocalAuthService implements AuthService {
   ForumUser? presetUser;
   bool nextUserIsAdmin;
   bool nextUserIsBanned;
+  final StreamController<void> _authController =
+      StreamController<void>.broadcast();
+  String? _pendingNickname;
 
   LocalAuthService({
     this.presetUser,
@@ -248,7 +258,20 @@ class LocalAuthService implements AuthService {
   });
 
   @override
-  Stream<void> get onAuthStateChanged => const Stream<void>.empty();
+  Stream<void> get onAuthStateChanged => _authController.stream;
+
+  /// Simulates clicking the Magic Link sent to an `@agu.edu.tr` email.
+  void completeMagicLinkSignIn() {
+    final nickname = _pendingNickname ?? generateStudentNickname();
+    _pendingNickname = null;
+    presetUser = ForumUser(
+      id: 'local_verified_$nickname',
+      username: nickname,
+      isAdmin: nextUserIsAdmin,
+      isVerifiedAgu: true,
+    );
+    _authController.add(null);
+  }
 
   @override
   Future<ForumUser?> restoreSession() async {
@@ -259,7 +282,9 @@ class LocalAuthService implements AuthService {
   }
 
   @override
-  Future<void> sendAguOtp(String email, {String? nickname}) async {}
+  Future<void> sendAguOtp(String email, {String? nickname}) async {
+    _pendingNickname = nickname;
+  }
 
   @override
   Future<ForumUser> verifyAguOtp({

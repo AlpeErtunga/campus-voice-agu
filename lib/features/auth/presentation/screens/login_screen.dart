@@ -17,11 +17,10 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final TextEditingController _nicknameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
-  final TextEditingController _otpController = TextEditingController();
   late final TapGestureRecognizer _rulesTapRecognizer;
 
   bool _rulesAccepted = false;
-  bool _otpSent = false;
+  bool _linkSent = false;
   bool _isSubmitting = false;
 
   @override
@@ -34,7 +33,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void dispose() {
     _nicknameController.dispose();
     _emailController.dispose();
-    _otpController.dispose();
     _rulesTapRecognizer.dispose();
     super.dispose();
   }
@@ -101,13 +99,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
-  void _handleSendOtp() {
+  void _handleSendLink() {
     final strings = ref.read(stringsProvider);
     final email = _emailController.text.trim();
     if (!isValidAguEmail(email)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(strings.invalidAguEmail)),
-      );
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(content: Text(strings.invalidAguEmail)),
+        );
       return;
     }
 
@@ -117,34 +117,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             username: _nicknameController.text,
           );
       if (mounted) {
-        setState(() => _otpSent = true);
+        setState(() => _linkSent = true);
         ScaffoldMessenger.of(context)
           ..clearSnackBars()
           ..showSnackBar(
             SnackBar(content: Text(strings.otpSentMessage)),
           );
       }
-    });
-  }
-
-  void _handleVerifyOtp() {
-    final strings = ref.read(stringsProvider);
-    final email = _emailController.text.trim();
-    final token = _otpController.text.trim();
-    if (token.length < 6) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(strings.invalidOtpCode)),
-      );
-      return;
-    }
-
-    _runAuth(() async {
-      ScaffoldMessenger.of(context).clearSnackBars();
-      await ref.read(authProvider.notifier).verifyAguOtp(
-            email: email,
-            token: token,
-            username: _nicknameController.text,
-          );
     });
   }
 
@@ -328,9 +307,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         TextField(
                           controller: _emailController,
                           keyboardType: TextInputType.emailAddress,
-                          textInputAction: _otpSent
-                              ? TextInputAction.next
-                              : TextInputAction.done,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) =>
+                              canAct ? _handleSendLink() : null,
                           decoration: InputDecoration(
                             labelText: strings.aguEmailLabel,
                             hintText: strings.aguEmailHint,
@@ -340,23 +319,38 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                           ),
                         ),
-                        if (_otpSent) ...[
+                        if (_linkSent) ...[
                           const SizedBox(height: 12),
-                          TextField(
-                            controller: _otpController,
-                            keyboardType: TextInputType.number,
-                            maxLength: 6,
-                            textInputAction: TextInputAction.done,
-                            onSubmitted: (_) =>
-                                canAct ? _handleVerifyOtp() : null,
-                            decoration: InputDecoration(
-                              labelText: strings.otpCodeLabel,
-                              hintText: strings.otpCodeHint,
-                              counterText: '',
-                              prefixIcon: const Icon(Icons.pin_outlined),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.teal.withAlpha(24),
+                              borderRadius: BorderRadius.circular(12),
+                              border:
+                                  Border.all(color: Colors.teal.withAlpha(90)),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Icon(
+                                  Icons.mark_email_read_outlined,
+                                  color: Colors.teal,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    strings.magicLinkSentHint,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      height: 1.35,
+                                      color: isDark
+                                          ? Colors.teal.shade200
+                                          : Colors.teal.shade900,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
@@ -370,9 +364,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          onPressed: canAct
-                              ? (_otpSent ? _handleVerifyOtp : _handleSendOtp)
-                              : null,
+                          onPressed: canAct ? _handleSendLink : null,
                           child: _isSubmitting
                               ? const SizedBox(
                                   height: 18,
@@ -383,22 +375,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   ),
                                 )
                               : Text(
-                                  _otpSent
-                                      ? strings.verifyAndLoginButton
+                                  _linkSent
+                                      ? strings.resendOtpButton
                                       : strings.sendOtpButton,
                                   style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
                         ),
-                        if (_otpSent)
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton(
-                              onPressed: canAct ? _handleSendOtp : null,
-                              child: Text(strings.resendOtpButton),
-                            ),
-                          ),
                       ],
                     ),
                   ),

@@ -109,7 +109,8 @@ void main() {
     }
 
     Future<void> signInVerifiedAgu(
-      WidgetTester tester, {
+      WidgetTester tester,
+      LocalAuthService authService, {
       required String nickname,
       required String email,
     }) async {
@@ -124,21 +125,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(emailField, email);
 
-      final sendBtn = find.text('Send Verification Link / Code');
+      final sendBtn = find.text('Send Sign-In Link');
       await tester.ensureVisible(sendBtn);
       await tester.pumpAndSettle();
       await tester.tap(sendBtn);
       await tester.pumpAndSettle();
 
-      final otpField = find.byType(TextField).at(2);
-      await tester.ensureVisible(otpField);
-      await tester.pumpAndSettle();
-      await tester.enterText(otpField, '123456');
-
-      final verifyBtn = find.text('Verify & Sign In');
-      await tester.ensureVisible(verifyBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(verifyBtn);
+      // Simulate user clicking the Magic Link from their @agu.edu.tr email
+      authService.completeMagicLinkSignIn();
       await tester.pumpAndSettle();
     }
 
@@ -195,6 +189,7 @@ void main() {
       await logOutViaSettings(tester);
       await signInVerifiedAgu(
         tester,
+        authService,
         nickname: 'bob',
         email: 'bob@ogr.agu.edu.tr',
       );
@@ -233,10 +228,11 @@ void main() {
         findsOneWidget,
       );
 
-      // Log out and sign in as Verified AGÜ student (Alice) via OTP
+      // Log out and sign in as Verified AGÜ student (Alice) via Magic Link
       await logOutViaSettings(tester);
       await signInVerifiedAgu(
         tester,
+        authService,
         nickname: 'alice',
         email: 'alice@ogr.agu.edu.tr',
       );
