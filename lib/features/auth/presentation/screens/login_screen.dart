@@ -135,13 +135,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return;
     }
 
-    _runAuth(
-      () => ref.read(authProvider.notifier).verifyAguOtp(
+    _runAuth(() async {
+      ScaffoldMessenger.of(context).clearSnackBars();
+      await ref.read(authProvider.notifier).verifyAguOtp(
             email: email,
             token: token,
             username: _nicknameController.text,
-          ),
-    );
+          );
+    });
   }
 
   void _handleQuickDemo() {

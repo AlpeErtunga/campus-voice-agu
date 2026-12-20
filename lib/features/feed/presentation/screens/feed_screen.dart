@@ -115,6 +115,7 @@ class ForumHomeScreen extends ConsumerWidget {
   }
 
   void _openSettings(BuildContext context) {
+    ScaffoldMessenger.of(context).clearSnackBars();
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => const SettingsScreen(),

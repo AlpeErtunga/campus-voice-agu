@@ -26,7 +26,7 @@ class SettingsScreen extends ConsumerWidget {
       ),
       body: ResponsiveBody(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
           children: [
             _SectionTitle(title: strings.appearance),
             const SizedBox(height: 8),
