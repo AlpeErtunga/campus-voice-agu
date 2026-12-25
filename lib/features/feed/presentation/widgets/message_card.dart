@@ -9,19 +9,25 @@ import '../../domain/models/forum_message.dart';
 
 class MessageCard extends ConsumerWidget {
   final ForumMessage message;
+  final bool isBookmarked;
   final VoidCallback onUpvote;
   final VoidCallback onDownvote;
   final VoidCallback onCommentTap;
+  final VoidCallback onBookmarkTap;
+  final VoidCallback onShareTap;
   final VoidCallback onDeleteTap;
   final VoidCallback onReportTap;
-  final ValueChanged<String> onStatusChanged;
+  final ValueChanged<StatusUpdateResult> onStatusChanged;
 
   const MessageCard({
     super.key,
     required this.message,
+    this.isBookmarked = false,
     required this.onUpvote,
     required this.onDownvote,
     required this.onCommentTap,
+    required this.onBookmarkTap,
+    required this.onShareTap,
     required this.onDeleteTap,
     required this.onReportTap,
     required this.onStatusChanged,
@@ -121,13 +127,14 @@ class MessageCard extends ConsumerWidget {
                       if (value == 'delete' && canDelete) {
                         onDeleteTap();
                       } else if (value == 'status' && currentUser.isAdmin) {
-                        final nextStatus = await showStatusPickerDialog(
+                        final result = await showStatusPickerDialog(
                           context: context,
                           currentStatus: message.status,
+                          currentNote: message.statusNote,
                           strings: strings,
                         );
-                        if (nextStatus != null) {
-                          onStatusChanged(nextStatus);
+                        if (result != null) {
+                          onStatusChanged(result);
                         }
                       } else if (value == 'report' && !message.isReported) {
                         onReportTap();
@@ -276,6 +283,15 @@ class MessageCard extends ConsumerWidget {
                   openDocumentLabel: strings.openDocument,
                 ),
               ],
+              if (message.statusNote != null &&
+                  message.statusNote!.trim().isNotEmpty) ...[
+                const SizedBox(height: 10),
+                StatusNoteBanner(
+                  status: message.status,
+                  title: strings.officialNoteTitle,
+                  note: message.statusNote!,
+                ),
+              ],
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -397,21 +413,42 @@ class MessageCard extends ConsumerWidget {
                     ),
                   ),
                   const Spacer(),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  IconButton(
+                    tooltip: isBookmarked
+                        ? strings.removeBookmarkTooltip
+                        : strings.bookmarkTooltip,
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 32,
                     ),
-                    onPressed: onCommentTap,
-                    icon: const Icon(Icons.add_comment_outlined, size: 14),
-                    label: Text(
-                      strings.addComment,
-                      style: const TextStyle(fontSize: 11),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    icon: Icon(
+                      isBookmarked
+                          ? Icons.bookmark_rounded
+                          : Icons.bookmark_border_rounded,
+                      size: 19,
+                      color: isBookmarked
+                          ? Colors.deepOrange
+                          : (isDark
+                              ? Colors.grey.shade400
+                              : Colors.grey.shade700),
                     ),
+                    onPressed: onBookmarkTap,
+                  ),
+                  IconButton(
+                    tooltip: strings.shareTooltip,
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 32,
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    icon: Icon(
+                      Icons.share_outlined,
+                      size: 18,
+                      color:
+                          isDark ? Colors.grey.shade400 : Colors.grey.shade700,
+                    ),
+                    onPressed: onShareTap,
                   ),
                 ],
               ),

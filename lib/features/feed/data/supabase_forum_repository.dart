@@ -21,7 +21,7 @@ class SupabaseForumRepository implements ForumRepository {
 
   static const String _attachmentsBucket = 'post-attachments';
   static const String _postColumns =
-      'id, author_id, category, title, content, status, score, created_at, '
+      'id, author_id, category, title, content, status, status_note, score, created_at, '
       'attachment_url, attachment_name, attachment_type';
   static const String _commentColumns =
       'id, post_id, parent_comment_id, author_id, content, likes, created_at';
@@ -224,6 +224,7 @@ class SupabaseForumRepository implements ForumRepository {
         community: '',
         category: (row['category'] as String?) ?? ForumCategories.general,
         status: (row['status'] as String?) ?? PostStatuses.open,
+        statusNote: row['status_note'] as String?,
         title: (row['title'] as String?) ?? '',
         content: (row['content'] as String?) ?? '',
         createdAt: _parseDate(row['created_at']),
@@ -468,21 +469,36 @@ class SupabaseForumRepository implements ForumRepository {
   Future<ForumMessage> updateMessageStatus({
     required String messageId,
     required String status,
+    String? statusNote,
   }) async {
-    await _client.from('posts').update({'status': status}).eq('id', messageId);
-    final updated = (await _cachedOrFetch(messageId)).copyWith(status: status);
+    final trimmedNote = statusNote?.trim();
+    final noteValue =
+        (trimmedNote == null || trimmedNote.isEmpty) ? null : trimmedNote;
+    await _client
+        .from('posts')
+        .update({'status': status, 'status_note': noteValue}).eq('id', messageId);
+    final updated = (await _cachedOrFetch(messageId)).copyWith(
+      status: status,
+      statusNote: noteValue,
+      clearStatusNote: noteValue == null,
+    );
     _replaceCached(updated);
     return updated;
   }
 
   @override
-  Future<ForumMessage> reportMessage(String messageId) async {
+  Future<ForumMessage> reportMessage(
+    String messageId, {
+    String reason = 'inappropriate',
+  }) async {
     final uid = await _requireVerifiedUid();
+    final cleanReason =
+        reason.trim().isEmpty ? 'inappropriate' : reason.trim();
     await _client.from('reports').insert({
       'target_type': 'post',
       'target_id': messageId,
       'reporter_id': uid,
-      'reason': 'inappropriate',
+      'reason': cleanReason,
     });
     final updated =
         (await _cachedOrFetch(messageId)).copyWith(isReported: true);
@@ -570,13 +586,16 @@ class SupabaseForumRepository implements ForumRepository {
   Future<ForumMessage> reportComment({
     required String messageId,
     required String commentId,
+    String reason = 'inappropriate',
   }) async {
     final uid = await _requireVerifiedUid();
+    final cleanReason =
+        reason.trim().isEmpty ? 'inappropriate' : reason.trim();
     await _client.from('reports').insert({
       'target_type': 'comment',
       'target_id': commentId,
       'reporter_id': uid,
-      'reason': 'inappropriate',
+      'reason': cleanReason,
     });
     final current = await _cachedOrFetch(messageId);
     final updated = current.copyWith(
@@ -588,6 +607,148 @@ class SupabaseForumRepository implements ForumRepository {
     );
     _replaceCached(updated);
     return updated;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Admin Moderation
+  // ---------------------------------------------------------------------------
+
+  @override
+  Future<List<ForumReport>> getReports() async {
+    final rows = List<Map<String, dynamic>>.from(
+      await _client
+          .from('reports')
+          .select('id, target_type, target_id, reporter_id, reason, created_at')
+          .order('created_at', ascending: false),
+    );
+    if (rows.isEmpty) return const [];
+
+    final postIds = <String>{};
+    final commentIds = <String>{};
+    final profileIds = <String>{};
+
+    for (final r in rows) {
+      if (r['reporter_id'] != null) profileIds.add('${r['reporter_id']}');
+      final targetId = '${r['target_id']}';
+      if (r['target_type'] == 'post') {
+        postIds.add(targetId);
+      } else {
+        commentIds.add(targetId);
+      }
+    }
+
+    final postsById = <String, Map<String, dynamic>>{};
+    if (postIds.isNotEmpty) {
+      final postRows = await _client
+          .from('posts')
+          .select('id, title, content, author_id')
+          .inFilter('id', postIds.toList());
+      for (final p in postRows) {
+        postsById['${p['id']}'] = p;
+        if (p['author_id'] != null) profileIds.add('${p['author_id']}');
+      }
+    }
+
+    final commentsById = <String, Map<String, dynamic>>{};
+    if (commentIds.isNotEmpty) {
+      final commentRows = await _client
+          .from('comments')
+          .select('id, post_id, content, author_id')
+          .inFilter('id', commentIds.toList());
+      for (final c in commentRows) {
+        commentsById['${c['id']}'] = c;
+        if (c['author_id'] != null) profileIds.add('${c['author_id']}');
+      }
+    }
+
+    final profilesById = <String, Map<String, dynamic>>{};
+    if (profileIds.isNotEmpty) {
+      final profileRows = await _client
+          .from('profiles')
+          .select('id, nickname')
+          .inFilter('id', profileIds.toList());
+      for (final p in profileRows) {
+        profilesById['${p['id']}'] = p;
+      }
+    }
+
+    return rows.map((row) {
+      final targetType = '${row['target_type']}';
+      final targetId = '${row['target_id']}';
+      final reporterId = '${row['reporter_id']}';
+      final reporterName =
+          (profilesById[reporterId]?['nickname'] as String?) ?? 'u/anonim';
+
+      String? postId;
+      String? targetAuthorId;
+      String targetPreview = '';
+      if (targetType == 'post') {
+        postId = targetId;
+        final post = postsById[targetId];
+        targetAuthorId = post?['author_id']?.toString();
+        final title = (post?['title'] as String?) ?? '';
+        final content = (post?['content'] as String?) ?? '';
+        targetPreview = title.isNotEmpty ? title : content;
+      } else {
+        final comment = commentsById[targetId];
+        postId = comment?['post_id']?.toString();
+        targetAuthorId = comment?['author_id']?.toString();
+        targetPreview = (comment?['content'] as String?) ?? '';
+      }
+
+      final targetAuthorName = targetAuthorId != null
+          ? (profilesById[targetAuthorId]?['nickname'] as String?)
+          : null;
+
+      return ForumReport(
+        id: '${row['id']}',
+        targetType: targetType,
+        targetId: targetId,
+        postId: postId,
+        reporterId: reporterId,
+        reporterName: reporterName,
+        targetAuthorId: targetAuthorId,
+        targetAuthorName: targetAuthorName,
+        targetPreview: targetPreview,
+        reason: (row['reason'] as String?) ?? 'inappropriate',
+        createdAt: _parseDate(row['created_at']),
+      );
+    }).toList();
+  }
+
+  @override
+  Future<void> dismissReport(String reportId) async {
+    await _client.from('reports').delete().eq('id', reportId);
+  }
+
+  @override
+  Future<List<ModerationProfile>> getProfiles() async {
+    final rows = List<Map<String, dynamic>>.from(
+      await _client
+          .from('profiles')
+          .select('id, nickname, role, is_verified_agu, is_banned, avatar_color')
+          .order('created_at', ascending: false),
+    );
+    return rows.map((row) {
+      return ModerationProfile(
+        id: '${row['id']}',
+        nickname: (row['nickname'] as String?) ?? 'u/anonim',
+        role: (row['role'] as String?) ?? 'student',
+        isVerifiedAgu: row['is_verified_agu'] == true,
+        isBanned: row['is_banned'] == true,
+        avatarColor: (row['avatar_color'] as String?) ?? '',
+      );
+    }).toList();
+  }
+
+  @override
+  Future<void> setUserBanned({
+    required String userId,
+    required bool banned,
+  }) async {
+    await _client
+        .from('profiles')
+        .update({'is_banned': banned}).eq('id', userId);
   }
 
   @override

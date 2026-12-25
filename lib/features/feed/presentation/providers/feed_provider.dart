@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../data/forum_repository.dart';
 import '../../data/supabase_forum_repository.dart';
@@ -17,6 +18,10 @@ final postCooldownProvider = Provider<Duration>((ref) {
   return const Duration(seconds: 10);
 });
 
+final undoDeleteDurationProvider = Provider<Duration>((ref) {
+  return const Duration(seconds: 3);
+});
+
 final forumRepositoryProvider = Provider<ForumRepository>((ref) {
   return SupabaseForumRepository();
 });
@@ -29,10 +34,79 @@ final feedSortOrderProvider = StateProvider<FeedSortOrder>((ref) {
   return FeedSortOrder.newest;
 });
 
+final searchQueryProvider = StateProvider<String>((ref) => '');
+
+const int kDefaultFeedPageSize = 20;
+
+final visiblePostLimitProvider = StateProvider<int>((ref) {
+  return kDefaultFeedPageSize;
+});
+
+class BookmarksNotifier extends Notifier<Set<String>> {
+  static const String _prefsKey = 'bookmarked_post_ids';
+  bool _loaded = false;
+
+  @override
+  Set<String> build() {
+    if (!_loaded) {
+      _loaded = true;
+      _loadFromPrefs();
+    }
+    return const <String>{};
+  }
+
+  Future<void> _loadFromPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final ids = prefs.getStringList(_prefsKey);
+    if (ids != null) {
+      state = ids.toSet();
+    }
+  }
+
+  Future<void> toggle(String postId) async {
+    final next = Set<String>.from(state);
+    if (!next.remove(postId)) {
+      next.add(postId);
+    }
+    state = next;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_prefsKey, next.toList());
+  }
+}
+
+final bookmarksProvider =
+    NotifierProvider<BookmarksNotifier, Set<String>>(BookmarksNotifier.new);
+
+class _PendingMessageDelete {
+  final ForumMessage message;
+  final int index;
+  final Timer timer;
+
+  const _PendingMessageDelete({
+    required this.message,
+    required this.index,
+    required this.timer,
+  });
+}
+
+class _PendingCommentDelete {
+  final String messageId;
+  final List<ForumComment> previousComments;
+  final Timer timer;
+
+  const _PendingCommentDelete({
+    required this.messageId,
+    required this.previousComments,
+    required this.timer,
+  });
+}
+
 class FeedNotifier extends AsyncNotifier<List<ForumMessage>> {
   ForumRepository get _repository => ref.read(forumRepositoryProvider);
   Timer? _realtimeDebounce;
   DateTime? _lastSubmissionAt;
+  final Map<String, _PendingMessageDelete> _pendingMessageDeletes = {};
+  final Map<String, _PendingCommentDelete> _pendingCommentDeletes = {};
 
   void _requireVerifiedAgu() {
     final user = ref.read(currentUserProvider);
@@ -70,16 +144,47 @@ class FeedNotifier extends AsyncNotifier<List<ForumMessage>> {
 
     ref.onDispose(() {
       _realtimeDebounce?.cancel();
+      for (final p in _pendingMessageDeletes.values) {
+        p.timer.cancel();
+      }
+      _pendingMessageDeletes.clear();
+      for (final p in _pendingCommentDeletes.values) {
+        p.timer.cancel();
+      }
+      _pendingCommentDeletes.clear();
       sub.cancel();
     });
 
     return _repository.getMessages();
   }
 
+  List<ForumMessage> _applyPendingDeletes(List<ForumMessage> messages) {
+    var result = messages;
+    if (_pendingMessageDeletes.isNotEmpty) {
+      result = result
+          .where((m) => !_pendingMessageDeletes.containsKey(m.id))
+          .toList();
+    }
+    if (_pendingCommentDeletes.isNotEmpty) {
+      final hiddenCommentIds = _pendingCommentDeletes.keys.toSet();
+      result = result.map((m) {
+        final hasHidden = _pendingCommentDeletes.values
+            .any((entry) => entry.messageId == m.id);
+        if (!hasHidden) return m;
+        var updatedComments = m.comments;
+        for (final id in hiddenCommentIds) {
+          updatedComments = _removeCommentFromTree(updatedComments, id);
+        }
+        return m.copyWith(comments: updatedComments);
+      }).toList();
+    }
+    return result;
+  }
+
   Future<void> _refreshSilently() async {
     try {
       final fresh = await _repository.getMessages();
-      state = AsyncData(fresh);
+      state = AsyncData(_applyPendingDeletes(fresh));
     } catch (_) {
       // Keep existing state if a background Realtime refresh fails.
     }
@@ -87,7 +192,10 @@ class FeedNotifier extends AsyncNotifier<List<ForumMessage>> {
 
   Future<void> refresh() async {
     state = const AsyncLoading();
-    state = await AsyncValue.guard(() => _repository.getMessages());
+    state = await AsyncValue.guard(() async {
+      final fresh = await _repository.getMessages();
+      return _applyPendingDeletes(fresh);
+    });
   }
 
   Future<void> addMessage({
@@ -153,17 +261,25 @@ class FeedNotifier extends AsyncNotifier<List<ForumMessage>> {
   Future<void> updateMessageStatus({
     required String messageId,
     required String status,
+    String? statusNote,
   }) async {
     final updated = await _repository.updateMessageStatus(
       messageId: messageId,
       status: status,
+      statusNote: statusNote,
     );
     _replaceMessage(updated);
   }
 
-  Future<void> reportMessage(String messageId) async {
+  Future<void> reportMessage(
+    String messageId, {
+    String reason = 'inappropriate',
+  }) async {
     _requireVerifiedAgu();
-    final updated = await _repository.reportMessage(messageId);
+    final updated = await _repository.reportMessage(
+      messageId,
+      reason: reason,
+    );
     _replaceMessage(updated);
   }
 
@@ -240,22 +356,162 @@ class FeedNotifier extends AsyncNotifier<List<ForumMessage>> {
     }).toList();
   }
 
+  List<ForumComment> _removeCommentFromTree(
+    List<ForumComment> comments,
+    String commentId,
+  ) {
+    final result = <ForumComment>[];
+    for (final c in comments) {
+      if (c.id == commentId) continue;
+      if (c.replies.isNotEmpty) {
+        result.add(
+          c.copyWith(replies: _removeCommentFromTree(c.replies, commentId)),
+        );
+      } else {
+        result.add(c);
+      }
+    }
+    return result;
+  }
+
   Future<void> reportComment({
     required String messageId,
     required String commentId,
+    String reason = 'inappropriate',
   }) async {
     _requireVerifiedAgu();
     final updated = await _repository.reportComment(
       messageId: messageId,
       commentId: commentId,
+      reason: reason,
     );
     _replaceMessage(updated);
+  }
+
+  /// Optimistically hides a post and commits deletion after [undoDeleteDurationProvider]
+  /// unless [undoDeleteMessage] is called first.
+  void scheduleDeleteMessage(
+    String messageId, {
+    void Function(Object error)? onError,
+  }) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    final idx = current.indexWhere((m) => m.id == messageId);
+    if (idx == -1) return;
+    final target = current[idx];
+
+    _pendingMessageDeletes.remove(messageId)?.timer.cancel();
+
+    state = AsyncData(current.where((m) => m.id != messageId).toList());
+
+    final duration = ref.read(undoDeleteDurationProvider);
+    final timer = Timer(duration, () async {
+      final pending = _pendingMessageDeletes.remove(messageId);
+      if (pending == null) return;
+      try {
+        await _repository.deleteMessage(messageId);
+      } catch (e) {
+        _restoreMessage(pending.message, pending.index);
+        onError?.call(e);
+      }
+    });
+
+    _pendingMessageDeletes[messageId] = _PendingMessageDelete(
+      message: target,
+      index: idx,
+      timer: timer,
+    );
+  }
+
+  void undoDeleteMessage(String messageId) {
+    final pending = _pendingMessageDeletes.remove(messageId);
+    if (pending == null) return;
+    pending.timer.cancel();
+    _restoreMessage(pending.message, pending.index);
+  }
+
+  void _restoreMessage(ForumMessage message, int index) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    if (current.any((m) => m.id == message.id)) return;
+    final list = List<ForumMessage>.from(current);
+    final clamped = index.clamp(0, list.length);
+    list.insert(clamped, message);
+    state = AsyncData(list);
+  }
+
+  /// Optimistically hides a comment (and its replies) and commits deletion after
+  /// [undoDeleteDurationProvider] unless [undoDeleteComment] is called first.
+  void scheduleDeleteComment({
+    required String messageId,
+    required String commentId,
+    void Function(Object error)? onError,
+  }) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    ForumMessage? targetPost;
+    for (final m in current) {
+      if (m.id == messageId) {
+        targetPost = m;
+        break;
+      }
+    }
+    if (targetPost == null) return;
+
+    _pendingCommentDeletes.remove(commentId)?.timer.cancel();
+
+    final previousComments = targetPost.comments;
+    final updatedPost = targetPost.copyWith(
+      comments: _removeCommentFromTree(previousComments, commentId),
+    );
+    _replaceMessage(updatedPost);
+
+    final duration = ref.read(undoDeleteDurationProvider);
+    final timer = Timer(duration, () async {
+      final pending = _pendingCommentDeletes.remove(commentId);
+      if (pending == null) return;
+      try {
+        final fresh = await _repository.deleteComment(
+          messageId: messageId,
+          commentId: commentId,
+        );
+        _replaceMessage(fresh);
+      } catch (e) {
+        _restoreComments(messageId, pending.previousComments);
+        onError?.call(e);
+      }
+    });
+
+    _pendingCommentDeletes[commentId] = _PendingCommentDelete(
+      messageId: messageId,
+      previousComments: previousComments,
+      timer: timer,
+    );
+  }
+
+  void undoDeleteComment(String commentId) {
+    final pending = _pendingCommentDeletes.remove(commentId);
+    if (pending == null) return;
+    pending.timer.cancel();
+    _restoreComments(pending.messageId, pending.previousComments);
+  }
+
+  void _restoreComments(String messageId, List<ForumComment> previousComments) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    state = AsyncData(
+      current.map((m) {
+        if (m.id != messageId) return m;
+        return m.copyWith(comments: previousComments);
+      }).toList(),
+    );
   }
 
   Future<void> deleteComment({
     required String messageId,
     required String commentId,
   }) async {
+    _pendingCommentDeletes.remove(commentId)?.timer.cancel();
     final updated = await _repository.deleteComment(
       messageId: messageId,
       commentId: commentId,
@@ -264,6 +520,7 @@ class FeedNotifier extends AsyncNotifier<List<ForumMessage>> {
   }
 
   Future<void> deleteMessage(String messageId) async {
+    _pendingMessageDeletes.remove(messageId)?.timer.cancel();
     await _repository.deleteMessage(messageId);
     final current = state.valueOrNull;
     if (current == null) return;
@@ -271,6 +528,19 @@ class FeedNotifier extends AsyncNotifier<List<ForumMessage>> {
       current.where((m) => m.id != messageId).toList(),
     );
   }
+
+  Future<List<ForumReport>> getReports() => _repository.getReports();
+
+  Future<void> dismissReport(String reportId) =>
+      _repository.dismissReport(reportId);
+
+  Future<List<ModerationProfile>> getProfiles() => _repository.getProfiles();
+
+  Future<void> setUserBanned({
+    required String userId,
+    required bool banned,
+  }) =>
+      _repository.setUserBanned(userId: userId, banned: banned);
 
   Future<void> loadSampleAguData() async {
     final loaded = await _repository.loadSampleAguData();
@@ -298,11 +568,22 @@ final filteredFeedProvider = Provider<AsyncValue<List<ForumMessage>>>((ref) {
   final feedAsync = ref.watch(feedProvider);
   final selectedCategory = ref.watch(selectedCategoryProvider);
   final sortOrder = ref.watch(feedSortOrderProvider);
+  final query = ref.watch(searchQueryProvider).trim().toLowerCase();
 
   return feedAsync.whenData((messages) {
-    final list = selectedCategory == ForumCategories.all
+    var list = selectedCategory == ForumCategories.all
         ? List<ForumMessage>.from(messages)
         : messages.where((m) => m.category == selectedCategory).toList();
+
+    if (query.isNotEmpty) {
+      list = list.where((m) {
+        return m.title.toLowerCase().contains(query) ||
+            m.content.toLowerCase().contains(query) ||
+            m.author.toLowerCase().contains(query) ||
+            m.category.toLowerCase().contains(query) ||
+            (m.statusNote?.toLowerCase().contains(query) ?? false);
+      }).toList();
+    }
 
     if (sortOrder == FeedSortOrder.top) {
       list.sort((a, b) {

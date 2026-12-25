@@ -21,7 +21,7 @@ class SignUpResult {
   });
 }
 
-const List<String> _avatarColors = [
+const List<String> kAvatarColorPalette = [
   '#FF5722',
   '#2196F3',
   '#009688',
@@ -36,7 +36,7 @@ String generateStudentNickname() =>
     'u/AGU_Ogrenci_${100 + Random().nextInt(900)}';
 
 String avatarColorFor(String id) =>
-    _avatarColors[id.hashCode.abs() % _avatarColors.length];
+    kAvatarColorPalette[id.hashCode.abs() % kAvatarColorPalette.length];
 
 bool isValidAguEmail(String email) {
   final lower = email.trim().toLowerCase();
@@ -60,11 +60,23 @@ abstract class AuthService {
     required String nickname,
   });
 
-  /// Signs in with an existing `@agu.edu.tr` / `@ogr.agu.edu.tr` email + password.
+  /// Signs in with either an `@agu.edu.tr` email OR a username/nickname + password.
   Future<ForumUser> signInWithPassword({
-    required String email,
+    required String identifier,
     required String password,
   });
+
+  /// Sends a password reset email for the given email or username.
+  Future<void> resetPassword(String identifier);
+
+  /// Updates the current user's display nickname in `profiles`.
+  Future<ForumUser> updateNickname(String newNickname);
+
+  /// Updates the current user's avatar color (`#RRGGBB`) in `profiles`.
+  Future<ForumUser> updateAvatarColor(String hexColor);
+
+  /// Changes the currently signed-in user's password.
+  Future<void> changePassword({required String newPassword});
 
   Future<void> signOut();
 }
@@ -100,7 +112,7 @@ class SupabaseAuthService implements AuthService {
 
     final profile = await _client
         .from('profiles')
-        .select('id, nickname, role, is_verified_agu, is_banned')
+        .select('id, nickname, role, is_verified_agu, is_banned, avatar_color')
         .eq('id', user.id)
         .maybeSingle();
 
@@ -134,6 +146,7 @@ class SupabaseAuthService implements AuthService {
       username: (profile['nickname'] as String?) ?? generateStudentNickname(),
       isAdmin: profile['role'] == 'admin',
       isVerifiedAgu: profile['is_verified_agu'] == true,
+      avatarColor: (profile['avatar_color'] as String?) ?? '',
     );
   }
 
@@ -174,12 +187,27 @@ class SupabaseAuthService implements AuthService {
     return SignUpResult(user: forumUser);
   }
 
+  Future<String> _resolveEmail(String identifier) async {
+    final trimmed = identifier.trim();
+    if (trimmed.contains('@')) {
+      return trimmed.toLowerCase();
+    }
+    final resolved = await _client.rpc(
+      'resolve_login_email',
+      params: {'p_identifier': trimmed},
+    );
+    if (resolved is String && resolved.isNotEmpty) {
+      return resolved.toLowerCase();
+    }
+    throw const AuthException('User not found for that username');
+  }
+
   @override
   Future<ForumUser> signInWithPassword({
-    required String email,
+    required String identifier,
     required String password,
   }) async {
-    final normalizedEmail = email.trim().toLowerCase();
+    final normalizedEmail = await _resolveEmail(identifier);
     final response = await _client.auth.signInWithPassword(
       email: normalizedEmail,
       password: password,
@@ -199,6 +227,61 @@ class SupabaseAuthService implements AuthService {
     );
   }
 
+  @override
+  Future<void> resetPassword(String identifier) async {
+    final email = await _resolveEmail(identifier);
+    await _client.auth.resetPasswordForEmail(
+      email,
+      redirectTo: kIsWeb ? _webRedirectUrl() : null,
+    );
+  }
+
+  @override
+  Future<ForumUser> updateNickname(String newNickname) async {
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      throw const AuthException('Not signed in');
+    }
+    await _client
+        .from('profiles')
+        .update({'nickname': newNickname})
+        .eq('id', user.id);
+
+    final restored = await restoreSession();
+    return restored ??
+        ForumUser(id: user.id, username: newNickname, isVerifiedAgu: true);
+  }
+
+  @override
+  Future<ForumUser> updateAvatarColor(String hexColor) async {
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      throw const AuthException('Not signed in');
+    }
+    await _client
+        .from('profiles')
+        .update({'avatar_color': hexColor})
+        .eq('id', user.id);
+
+    final restored = await restoreSession();
+    return restored ??
+        ForumUser(
+          id: user.id,
+          username: generateStudentNickname(),
+          isVerifiedAgu: true,
+          avatarColor: hexColor,
+        );
+  }
+
+  @override
+  Future<void> changePassword({required String newPassword}) async {
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      throw const AuthException('Not signed in');
+    }
+    await _client.auth.updateUser(UserAttributes(password: newPassword));
+  }
+
   /// Creates or reads `profiles` WITHOUT overwriting existing `role` or
   /// `is_verified_agu`. Never stores any email address.
   Future<ForumUser> _syncProfile({
@@ -209,7 +292,7 @@ class SupabaseAuthService implements AuthService {
     final nowIso = DateTime.now().toUtc().toIso8601String();
     final existing = await _client
         .from('profiles')
-        .select('id, nickname, role, is_verified_agu, is_banned')
+        .select('id, nickname, role, is_verified_agu, is_banned, avatar_color')
         .eq('id', id)
         .maybeSingle();
 
@@ -229,19 +312,21 @@ class SupabaseAuthService implements AuthService {
         username: existingNickname,
         isAdmin: preservedRole == 'admin',
         isVerifiedAgu: existingVerified,
+        avatarColor: (existing['avatar_color'] as String?) ?? '',
       );
     }
 
     final finalNickname = (nickname != null && nickname.trim().isNotEmpty)
         ? nickname.trim()
         : generateStudentNickname();
+    final color = avatarColorFor(id);
 
     await _client.from('profiles').insert({
       'id': id,
       'nickname': finalNickname,
       'role': 'student',
       'is_verified_agu': isVerifiedAgu,
-      'avatar_color': avatarColorFor(id),
+      'avatar_color': color,
       'rules_accepted_at': nowIso,
     });
 
@@ -250,6 +335,7 @@ class SupabaseAuthService implements AuthService {
       username: finalNickname,
       isAdmin: false,
       isVerifiedAgu: isVerifiedAgu,
+      avatarColor: color,
     );
   }
 
@@ -262,6 +348,7 @@ class LocalAuthService implements AuthService {
   ForumUser? presetUser;
   bool nextUserIsAdmin;
   bool nextUserIsBanned;
+  String? lastChangedPassword;
   final Map<String, ForumUser> _accounts = {};
 
   LocalAuthService({
@@ -281,6 +368,16 @@ class LocalAuthService implements AuthService {
     return presetUser;
   }
 
+  void _syncAccount(ForumUser updated) {
+    final keysToUpdate = _accounts.entries
+        .where((e) => e.value.id == updated.id)
+        .map((e) => e.key)
+        .toList();
+    for (final k in keysToUpdate) {
+      _accounts[k] = updated;
+    }
+  }
+
   @override
   Future<SignUpResult> signUpWithEmail({
     required String email,
@@ -290,11 +387,13 @@ class LocalAuthService implements AuthService {
     if (nextUserIsBanned) {
       throw const BannedUserException();
     }
+    final id = 'local_${email.trim().toLowerCase()}';
     final user = ForumUser(
-      id: 'local_${email.trim().toLowerCase()}',
+      id: id,
       username: nickname,
       isAdmin: nextUserIsAdmin,
       isVerifiedAgu: isValidAguEmail(email),
+      avatarColor: avatarColorFor(id),
     );
     _accounts[email.trim().toLowerCase()] = user;
     presetUser = user;
@@ -303,30 +402,84 @@ class LocalAuthService implements AuthService {
 
   @override
   Future<ForumUser> signInWithPassword({
-    required String email,
+    required String identifier,
     required String password,
   }) async {
     if (nextUserIsBanned) {
       throw const BannedUserException();
     }
-    final key = email.trim().toLowerCase();
-    final existing = _accounts[key];
+    final key = identifier.trim().toLowerCase();
+    ForumUser? existing = _accounts[key];
+    if (existing == null && !key.contains('@')) {
+      for (final acc in _accounts.values) {
+        final lowerNick = acc.username.toLowerCase();
+        if (lowerNick == key || lowerNick == 'u/$key') {
+          existing = acc;
+          break;
+        }
+      }
+    }
+    final id = 'local_$key';
     final user = existing != null
         ? ForumUser(
             id: existing.id,
             username: existing.username,
             isAdmin: nextUserIsAdmin || existing.isAdmin,
             isVerifiedAgu: existing.isVerifiedAgu,
+            avatarColor: existing.avatarColor.isNotEmpty
+                ? existing.avatarColor
+                : avatarColorFor(existing.id),
           )
         : ForumUser(
-            id: 'local_$key',
-            username: 'u/${key.split('@').first}',
+            id: id,
+            username: key.contains('@')
+                ? 'u/${key.split('@').first}'
+                : (key.startsWith('u/') ? key : 'u/$key'),
             isAdmin: nextUserIsAdmin,
-            isVerifiedAgu: isValidAguEmail(key),
+            isVerifiedAgu: !key.contains('@') || isValidAguEmail(key),
+            avatarColor: avatarColorFor(id),
           );
     _accounts[key] = user;
     presetUser = user;
     return user;
+  }
+
+  @override
+  Future<void> resetPassword(String identifier) async {}
+
+  @override
+  Future<ForumUser> updateNickname(String newNickname) async {
+    final current = presetUser ?? ForumUser.signedOut;
+    final updated = ForumUser(
+      id: current.id,
+      username: newNickname,
+      isAdmin: current.isAdmin,
+      isVerifiedAgu: current.isVerifiedAgu,
+      avatarColor: current.avatarColor,
+    );
+    _syncAccount(updated);
+    presetUser = updated;
+    return updated;
+  }
+
+  @override
+  Future<ForumUser> updateAvatarColor(String hexColor) async {
+    final current = presetUser ?? ForumUser.signedOut;
+    final updated = ForumUser(
+      id: current.id,
+      username: current.username,
+      isAdmin: current.isAdmin,
+      isVerifiedAgu: current.isVerifiedAgu,
+      avatarColor: hexColor,
+    );
+    _syncAccount(updated);
+    presetUser = updated;
+    return updated;
+  }
+
+  @override
+  Future<void> changePassword({required String newPassword}) async {
+    lastChangedPassword = newPassword;
   }
 
   @override

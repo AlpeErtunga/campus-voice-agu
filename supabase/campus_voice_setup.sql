@@ -29,6 +29,7 @@ create table if not exists public.posts (
   title text not null,
   content text not null,
   status text not null default 'Açık' check (status in ('Açık', 'İnceleniyor', 'Çözüldü')),
+  status_note text,
   score int not null default 0,
   attachment_url text,
   attachment_name text,
@@ -37,6 +38,7 @@ create table if not exists public.posts (
 );
 
 alter table public.posts
+  add column if not exists status_note text,
   add column if not exists attachment_url text,
   add column if not exists attachment_name text,
   add column if not exists attachment_type text check (attachment_type in ('image', 'document'));
@@ -108,6 +110,23 @@ as $$
       and is_verified_agu = true
       and is_banned = false
   );
+$$;
+
+-- Resolves a username/nickname (with or without leading "u/") to its auth email
+-- so users can sign in with either username or email without exposing auth.users.
+create or replace function public.resolve_login_email(p_identifier text)
+returns text
+language sql
+stable
+security definer
+set search_path = public, auth
+as $$
+  select u.email
+  from public.profiles p
+  join auth.users u on u.id = p.id
+  where lower(p.nickname) = lower(trim(p_identifier))
+     or lower(p.nickname) = lower('u/' || trim(p_identifier))
+  limit 1;
 $$;
 
 -- 3. TRIGGERS (POST SCORE & 10-SECOND RATE LIMIT)
@@ -216,6 +235,7 @@ grant select, insert, update, delete on all tables in schema public to authentic
 grant select on all tables in schema public to anon;
 grant execute on function public.is_admin() to anon, authenticated;
 grant execute on function public.is_verified_active_user() to anon, authenticated;
+grant execute on function public.resolve_login_email(text) to anon, authenticated;
 
 alter default privileges in schema public
   grant select, insert, update, delete on tables to authenticated;
@@ -260,6 +280,12 @@ create policy "Users update own safe profile fields" on public.profiles
     and is_verified_agu = (select p.is_verified_agu from public.profiles p where p.id = auth.uid())
     and is_banned = (select p.is_banned from public.profiles p where p.id = auth.uid())
   );
+
+drop policy if exists "Admin moderate profiles" on public.profiles;
+create policy "Admin moderate profiles" on public.profiles
+  for update
+  using (public.is_admin())
+  with check (public.is_admin());
 
 -- POSTS (Everyone can read; only verified active AGÜ users can create)
 drop policy if exists "Public read posts" on public.posts;
@@ -341,6 +367,11 @@ create policy "Verified AGU users report" on public.reports
     auth.uid() = reporter_id
     and public.is_verified_active_user()
   );
+
+drop policy if exists "Admin delete reports" on public.reports;
+create policy "Admin delete reports" on public.reports
+  for delete
+  using (public.is_admin());
 
 -- 6. REALTIME PUBLICATION (IDEMPOTENT)
 do $$

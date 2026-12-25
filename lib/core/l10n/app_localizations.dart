@@ -28,6 +28,8 @@ class AppStrings {
   String get appTitle => 'Campus Voice';
   String get home => isTr ? 'Ana Sayfa' : 'Home';
   String get settings => isTr ? 'Ayarlar' : 'Settings';
+  String get profile => isTr ? 'Profil' : 'Profile';
+  String get save => isTr ? 'Kaydet' : 'Save';
 
   // Login / Sign Up Screen
   String get loginWelcome => 'Campus Voice';
@@ -42,6 +44,13 @@ class AppStrings {
   String get aguEmailLabel =>
       isTr ? 'AGÜ E-posta Adresi' : 'AGÜ Email Address';
   String get aguEmailHint => 'ad.soyad@agu.edu.tr';
+  String get emailOrUsernameLabel =>
+      isTr ? 'E-posta veya Kullanıcı Adı' : 'Email or Username';
+  String get emailOrUsernameHint =>
+      isTr ? 'ad.soyad@agu.edu.tr veya u/ogrenci' : 'name@agu.edu.tr or u/student';
+  String get invalidEmailOrUsername => isTr
+      ? 'Lütfen e-posta adresinizi veya kullanıcı adınızı girin.'
+      : 'Please enter your email or username.';
   String get passwordLabel => isTr ? 'Şifre' : 'Password';
   String get passwordHint => isTr ? 'En az 6 karakter' : 'At least 6 characters';
   String get invalidAguEmail => isTr
@@ -53,6 +62,16 @@ class AppStrings {
   String get signUpConfirmationSent => isTr
       ? 'Kayıt başarılı! E-postana gelen doğrulama bağlantısına tıklayıp giriş yapabilirsin.'
       : 'Account created! Click the confirmation link sent to your email, then sign in.';
+  String get forgotPassword => isTr ? 'Şifremi Unuttum?' : 'Forgot Password?';
+  String get resetPasswordTitle => isTr ? 'Şifre Sıfırla' : 'Reset Password';
+  String get resetPasswordDescription => isTr
+      ? 'AGÜ e-posta adresini veya kullanıcı adını gir; kayıtlı e-postana şifre sıfırlama bağlantısı göndereceğiz.'
+      : 'Enter your AGÜ email or username; we will send a password reset link to your email.';
+  String get sendResetLink =>
+      isTr ? 'Sıfırlama Bağlantısı Gönder' : 'Send Reset Link';
+  String get resetPasswordSent => isTr
+      ? 'Şifre sıfırlama bağlantısı e-posta adresine gönderildi.'
+      : 'Password reset link sent to your email.';
   String get notSignedIn => isTr ? 'Misafir (Salt Okunur)' : 'Guest (Read-Only)';
   String get signInToParticipate => isTr
       ? 'Paylaşım, yorum ve oylama için AGÜ hesabınla giriş yap.'
@@ -95,9 +114,19 @@ class AppStrings {
   String operationFailed(String error) =>
       isTr ? 'İşlem başarısız: $error' : 'Operation failed: $error';
 
-  // Feed Screen, Categories & Sorting
+  // Feed Screen, Search, Pagination, Categories & Sorting
   String get addMessageTooltip => isTr ? 'Mesaj Ekle' : 'Add Message';
   String get settingsTooltip => isTr ? 'Ayarlar' : 'Settings';
+  String get searchHint => isTr
+      ? 'Başlık, içerik veya yazar ara...'
+      : 'Search posts, content, or authors...';
+  String get noSearchResults => isTr
+      ? 'Aramanızla eşleşen gönderi bulunamadı.'
+      : 'No posts match your search.';
+  String get loadMore => isTr ? 'Daha Fazla Yükle' : 'Load More';
+  String showingCount(int shown, int total) => isTr
+      ? '$shown / $total gönderi gösteriliyor'
+      : 'Showing $shown of $total posts';
   String get noMessagesTitle => isTr ? 'Henüz mesaj yok' : 'No messages yet';
   String get noMessagesSubtitle => isTr
       ? 'İlk öneriyi paylaşmak için sağ üstteki + butonuna dokun!'
@@ -137,7 +166,7 @@ class AppStrings {
     }
   }
 
-  // SDG 16.7 Status Badges
+  // SDG 16.7 Status Badges & Official Note
   String statusLabel(String status) {
     if (isTr) return status;
     switch (status) {
@@ -155,12 +184,29 @@ class AppStrings {
   String get changeStatus => isTr ? 'Durumu Değiştir' : 'Change Status';
   String get selectStatusTitle =>
       isTr ? 'Gönderi Durumunu Seç' : 'Select Post Status';
+  String get statusNoteLabel => isTr
+      ? 'Resmi Durum Notu (İsteğe Bağlı)'
+      : 'Official Status Note (Optional)';
+  String get statusNoteHint => isTr
+      ? 'Örn: Öğrenci Dekanlığına iletildi, bu hafta incelenecek.'
+      : 'e.g. Forwarded to Student Affairs for review this week.';
+  String get officialNoteTitle => isTr ? 'Yönetim Notu' : 'Official Note';
 
-  // Message Card
+  // Message Card, Bookmarks & Share
   String get upvoteTooltip => isTr ? 'Destekle (+1)' : 'Upvote (+1)';
   String get downvoteTooltip => isTr ? 'Eksi Oy (-1)' : 'Downvote (-1)';
   String get comment => isTr ? 'Yorum' : 'Comment';
   String get addComment => isTr ? 'Yorum ekle' : 'Add comment';
+  String get bookmarkTooltip => isTr ? 'Kaydet' : 'Save';
+  String get removeBookmarkTooltip =>
+      isTr ? 'Kaydedilenlerden Çıkar' : 'Remove from saved';
+  String get savedPostMessage => isTr ? 'Gönderi kaydedildi.' : 'Post saved.';
+  String get removedSavedPostMessage =>
+      isTr ? 'Kaydedilenlerden çıkarıldı.' : 'Removed from saved.';
+  String get shareTooltip => isTr ? 'Paylaş' : 'Share';
+  String get shareCopiedMessage => isTr
+      ? 'Gönderi bağlantısı panoya kopyalandı.'
+      : 'Post link copied to clipboard.';
 
   // Create Post Sheet
   String get createPost => isTr ? 'Gönderi Oluştur' : 'Create Post';
@@ -181,8 +227,10 @@ class AppStrings {
   String get postMessage => isTr ? 'Gönderiyi Paylaş' : 'Post Message';
   String get addPhoto => isTr ? 'Fotoğraf Ekle' : 'Add Photo';
   String get addDocument => isTr ? 'Belge Ekle' : 'Add Document';
-  String get removeAttachmentTooltip => isTr ? 'Eki Kaldır' : 'Remove Attachment';
-  String get openDocument => isTr ? 'Belgeyi Aç / İndir' : 'Open / Download Document';
+  String get removeAttachmentTooltip =>
+      isTr ? 'Eki Kaldır' : 'Remove Attachment';
+  String get openDocument =>
+      isTr ? 'Belgeyi Aç / İndir' : 'Open / Download Document';
   String get fileTooLarge => isTr
       ? 'Dosya boyutu en fazla 10 MB olabilir.'
       : 'File size must be 10 MB or smaller.';
@@ -193,10 +241,50 @@ class AppStrings {
       : 'Anonymity is freedom; insults and personal targeting are hidden under community guidelines.';
   String get reportContent =>
       isTr ? 'Uygunsuz İçerik Bildir' : 'Report Content';
+  String get reportDialogTitle =>
+      isTr ? 'Uygunsuz İçerik Bildir' : 'Report Content';
+  String get reportReasonLabel => isTr ? 'Bildirim Nedeni' : 'Reason';
+  List<String> get reportReasons => isTr
+      ? const [
+          'Hakaret / Nefret Söylemi',
+          'Kişisel Veri Paylaşımı',
+          'Spam / Reklam',
+          'Yanlış Kategori',
+          'Diğer',
+        ]
+      : const [
+          'Harassment / Hate Speech',
+          'Personal Data Sharing',
+          'Spam / Advertising',
+          'Wrong Category',
+          'Other',
+        ];
+  String get reportDetailsLabel => isTr
+      ? 'Detaylı Açıklama (İsteğe Bağlı)'
+      : 'Detailed Explanation (Optional)';
+  String get reportDetailsHint => isTr
+      ? 'Moderasyon ekibine yardımcı olacak detayları yazabilirsin...'
+      : 'Add details that help moderators review this content...';
+  String get submitReport => isTr ? 'Bildir' : 'Submit Report';
   String get reportedBadge => isTr ? 'Bildirildi' : 'Reported';
   String get reportSubmitted => isTr
       ? 'İçerik incelenmek üzere bildirildi.'
       : 'Content reported for review.';
+
+  // Delete Confirmation & 3s Undo
+  String get confirmDeleteTitle =>
+      isTr ? 'Silmeyi Onayla' : 'Confirm Deletion';
+  String get confirmDeletePostBody => isTr
+      ? 'Bu gönderi ve altındaki tüm yorumlar silinecek. Devam etmek istiyor musun?'
+      : 'This post and all its comments will be deleted. Do you want to continue?';
+  String get confirmDeleteCommentBody => isTr
+      ? 'Bu yorum ve alt yanıtları silinecek. Devam etmek istiyor musun?'
+      : 'This comment and its replies will be deleted. Do you want to continue?';
+  String get postDeletedUndo => isTr ? 'Gönderi silindi.' : 'Post deleted.';
+  String get commentDeletedUndo => isTr ? 'Yorum silindi.' : 'Comment deleted.';
+  String get undo => isTr ? 'Geri Al' : 'Undo';
+  String get restoredMessage =>
+      isTr ? 'Silme işlemi geri alındı.' : 'Deletion undone.';
 
   // Post Detail & Nested Comments
   String get postTitle => isTr ? 'Gönderi' : 'Post';
@@ -228,6 +316,55 @@ class AppStrings {
     return '$count ${count == 1 ? 'comment' : 'comments'} collapsed';
   }
 
+  // Profile Screen
+  String get editNickname =>
+      isTr ? 'Kullanıcı Adını Düzenle' : 'Edit Username';
+  String get nicknameUpdated =>
+      isTr ? 'Kullanıcı adı güncellendi.' : 'Username updated.';
+  String get invalidNickname => isTr
+      ? 'Kullanıcı adı en az 2 karakter olmalıdır.'
+      : 'Username must be at least 2 characters.';
+  String get totalKarma => isTr ? 'Toplam Destek' : 'Total Karma';
+  String get myPostsTab => isTr ? 'Gönderilerim' : 'My Posts';
+  String get myCommentsTab => isTr ? 'Yorumlarım' : 'My Comments';
+  String get savedTab => isTr ? 'Kaydedilenler' : 'Saved';
+  String get noUserPosts =>
+      isTr ? 'Henüz gönderi paylaşmadın.' : 'You have not posted yet.';
+  String get noUserComments =>
+      isTr ? 'Henüz yorum yapmadın.' : 'You have not commented yet.';
+  String get noSavedPosts => isTr
+      ? 'Henüz kaydettiğin bir gönderi yok.'
+      : 'You have no saved posts yet.';
+
+  // Admin Moderation Screen
+  String get moderationPanel =>
+      isTr ? 'Moderasyon Paneli' : 'Moderation Panel';
+  String get moderationSubtitle => isTr
+      ? 'Raporlanan içerikleri incele ve kullanıcıları yönet'
+      : 'Review reported content and manage users';
+  String get reportsTab => isTr ? 'Raporlar' : 'Reports';
+  String get usersTab => isTr ? 'Kullanıcılar' : 'Users';
+  String get noReports =>
+      isTr ? 'İncelenecek rapor bulunmuyor.' : 'No reports to review.';
+  String get noUsers =>
+      isTr ? 'Kayıtlı kullanıcı bulunamadı.' : 'No users found.';
+  String reportedBy(String name) =>
+      isTr ? 'Bildiren: $name' : 'Reported by: $name';
+  String get targetTypePost => isTr ? 'Gönderi' : 'Post';
+  String get targetTypeComment => isTr ? 'Yorum' : 'Comment';
+  String get deletedContentFallback =>
+      isTr ? '[İçerik silinmiş]' : '[Content already deleted]';
+  String get dismissReport => isTr ? 'Raporu Kapat' : 'Dismiss';
+  String get deleteContent => isTr ? 'İçeriği Sil' : 'Delete Content';
+  String get banUser => isTr ? 'Engelle' : 'Ban';
+  String get unbanUser => isTr ? 'Engeli Kaldır' : 'Unban';
+  String get bannedBadge => isTr ? 'ENGELLİ' : 'BANNED';
+  String get reportDismissed => isTr ? 'Rapor kapatıldı.' : 'Report dismissed.';
+  String get userBannedSuccess =>
+      isTr ? 'Kullanıcı engellendi.' : 'User banned.';
+  String get userUnbannedSuccess =>
+      isTr ? 'Kullanıcının engeli kaldırıldı.' : 'User unbanned.';
+
   // Settings Screen & Demo Data
   String get appearance => isTr ? 'Görünüm' : 'Appearance';
   String get themeModeLabel => isTr ? 'Tema' : 'Theme';
@@ -236,6 +373,35 @@ class AppStrings {
   String get themeDark => isTr ? 'Koyu' : 'Dark';
   String get languageLabel => isTr ? 'Dil' : 'Language';
   String get account => isTr ? 'Hesap' : 'Account';
+  String get profileCustomizations =>
+      isTr ? 'Profil Özelleştirme ve Güvenlik' : 'Profile & Security';
+  String get viewProfileSubtitle => isTr
+      ? 'Gönderilerin, yorumların ve kaydettiklerin'
+      : 'Your posts, comments, and saved items';
+  String get changeUsername =>
+      isTr ? 'Kullanıcı Adını Değiştir' : 'Change Username';
+  String get changeUsernameSubtitle => isTr
+      ? 'Gönderi ve yorumlarda görünen takma adını güncelle'
+      : 'Update the nickname shown on your posts and comments';
+  String get avatarColor => isTr ? 'Avatar Rengi' : 'Avatar Color';
+  String get avatarColorSubtitle => isTr
+      ? 'Profil simgenin rengini seç'
+      : 'Choose the color of your profile avatar';
+  String get selectAvatarColor =>
+      isTr ? 'Avatar Rengi Seç' : 'Choose Avatar Color';
+  String get avatarColorUpdated =>
+      isTr ? 'Avatar rengi güncellendi.' : 'Avatar color updated.';
+  String get changePassword => isTr ? 'Şifremi Değiştir' : 'Change Password';
+  String get changePasswordSubtitle => isTr
+      ? 'Hesabın için yeni bir şifre belirle'
+      : 'Set a new password for your account';
+  String get newPasswordLabel => isTr ? 'Yeni Şifre' : 'New Password';
+  String get confirmPasswordLabel =>
+      isTr ? 'Yeni Şifre (Tekrar)' : 'Confirm New Password';
+  String get passwordsDoNotMatch =>
+      isTr ? 'Şifreler eşleşmiyor.' : 'Passwords do not match.';
+  String get passwordUpdated =>
+      isTr ? 'Şifreniz başarıyla güncellendi.' : 'Password updated successfully.';
   String get signedInAs => isTr ? 'Giriş yapılan hesap' : 'Signed in as';
   String get logOut => isTr ? 'Çıkış Yap' : 'Log Out';
   String get demoDataSection =>

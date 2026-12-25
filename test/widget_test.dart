@@ -18,7 +18,7 @@ void main() {
   });
 
   group('LocalForumRepository unit tests', () {
-    test('persists posts, votes, statuses, reports, and nested comments',
+    test('persists posts, votes, statuses with notes, reports, moderation, and nested comments',
         () async {
       final repo = LocalForumRepository();
       expect(await repo.getMessages(), isEmpty);
@@ -60,15 +60,25 @@ void main() {
       expect(clearedVote.score, 0);
       expect(clearedVote.userVote, 0);
 
-      // Admin status change & report
+      // Admin status change with official note & custom-reason report
       final inReview = await repo.updateMessageStatus(
         messageId: created.id,
         status: PostStatuses.inReview,
+        statusNote: 'Forwarded to Dean of Students',
       );
       expect(inReview.status, PostStatuses.inReview);
+      expect(inReview.statusNote, 'Forwarded to Dean of Students');
 
-      final reported = await repo.reportMessage(created.id);
+      final reported = await repo.reportMessage(
+        created.id,
+        reason: 'Spam — Promotional link',
+      );
       expect(reported.isReported, isTrue);
+      final reports = await repo.getReports();
+      expect(reports.length, 1);
+      expect(reports.first.reason, 'Spam — Promotional link');
+      await repo.dismissReport(reports.first.id);
+      expect(await repo.getReports(), isEmpty);
 
       // Nested comment & reply
       final afterRoot = await repo.addComment(
@@ -94,6 +104,7 @@ void main() {
       final reloaded = await LocalForumRepository().getMessages();
       expect(reloaded.length, 1);
       expect(reloaded.first.status, PostStatuses.inReview);
+      expect(reloaded.first.statusNote, 'Forwarded to Dean of Students');
       expect(reloaded.first.isReported, isTrue);
       expect(reloaded.first.authorIsVerified, isTrue);
       expect(reloaded.first.attachment?.name, 'schedule.pdf');
@@ -135,14 +146,14 @@ void main() {
 
     Future<void> signInViaAppBar(
       WidgetTester tester, {
-      required String email,
+      required String identifier,
       String password = 'password123',
     }) async {
       await tester.tap(find.text('Sign In').first);
       await tester.pumpAndSettle();
 
       final fields = find.byType(TextField);
-      await tester.enterText(fields.at(0), email);
+      await tester.enterText(fields.at(0), identifier);
       await tester.enterText(fields.at(1), password);
 
       final submitBtn = find.widgetWithText(FilledButton, 'Sign In');
@@ -163,7 +174,7 @@ void main() {
     }
 
     testWidgets(
-        'opens directly into feed, enforces read-only guest mode, supports AGÜ sign-up/in with username, and DB-driven admin actions',
+        'supports feed-first guest mode, username/email sign-in, search, bookmarks, report dialog, status notes, moderation, and 3s undo delete',
         (WidgetTester tester) async {
       final authService = LocalAuthService();
 
@@ -199,7 +210,7 @@ void main() {
         email: 'bob@ogr.agu.edu.tr',
       );
 
-      // Bob creates a post in Library (Kütüphane) and sees Add Photo / Add Document buttons
+      // Bob creates a post in Library (Kütüphane)
       await tester.tap(find.byTooltip('Add Message'));
       await tester.pumpAndSettle();
 
@@ -224,15 +235,39 @@ void main() {
       expect(find.text('u/bob'), findsOneWidget);
       expect(find.text('Open'), findsOneWidget);
 
-      // Bob adds a comment so we can test guest vs verified comment liking
+      // Search filtering works
+      await tester.enterText(find.byType(TextField).first, 'nonexistent_xyz');
+      await tester.pumpAndSettle();
+      expect(find.text('No posts match your search.'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('Campus Post'), findsOneWidget);
+
+      // Bookmark post and verify in Profile -> Saved tab
+      await tester.tap(find.byTooltip('Save'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Profile'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Saved (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Campus Post'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Bob adds a comment
       await tester.tap(find.text('Campus Post'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Bob comment');
+      await tester.enterText(find.byType(TextField).last, 'Bob comment');
       await tester.tap(find.byTooltip('Send Comment'));
       await tester.pumpAndSettle();
       expect(find.text('Bob comment'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
+
+      // Log out and sign back in using USERNAME ('bob') instead of email
+      await logOutViaSettings(tester);
+      await signInViaAppBar(tester, identifier: 'bob');
+      expect(find.byTooltip('Profile'), findsOneWidget);
 
       // Log out -> guest can read Campus Post & comment, but cannot vote or like comments
       await logOutViaSettings(tester);
@@ -260,7 +295,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      // Sign up as Alice -> can upvote and report
+      // Sign up as Alice -> can upvote and report with short option + long explanation
       await signUpViaAppBar(
         tester,
         username: 'alice',
@@ -277,14 +312,36 @@ void main() {
       expect(find.text('Report Content'), findsOneWidget);
       await tester.tap(find.text('Report Content'));
       await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Spam / Advertising'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'Repeated spam link',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Submit Report'));
+      await tester.pumpAndSettle();
       expect(find.text('Reported'), findsOneWidget);
 
       // Log out and sign in as DB-assigned admin (isAdmin: true)
       await logOutViaSettings(tester);
       authService.nextUserIsAdmin = true;
-      await signInViaAppBar(tester, email: 'admin@agu.edu.tr');
+      await signInViaAppBar(tester, identifier: 'admin@agu.edu.tr');
 
-      // Admin changes status to Resolved
+      // Admin inspects Moderation Panel and sees Alice's detailed report
+      await tester.tap(find.byTooltip('Moderation Panel'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Spam / Advertising — Repeated spam link'),
+        findsOneWidget,
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Admin changes status to Resolved with official status note
       await tester.tap(find.byIcon(Icons.more_vert).first);
       await tester.pumpAndSettle();
       expect(find.text('Change Status'), findsOneWidget);
@@ -293,12 +350,40 @@ void main() {
 
       await tester.tap(find.text('Resolved'));
       await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'Approved by Senate',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
       expect(find.text('Resolved'), findsOneWidget);
+      expect(find.text('Approved by Senate'), findsOneWidget);
 
-      // Admin deletes the post
+      // Admin deletes the post -> confirm dialog -> 3s Undo restores it!
       await tester.tap(find.byIcon(Icons.more_vert).first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Campus Post'), findsNothing);
+      expect(find.text('Undo'), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Campus Post'), findsOneWidget);
+
+      // Delete again and wait past the 3-second undo window to commit deletion
+      await tester.tap(find.byIcon(Icons.more_vert).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 4));
       await tester.pumpAndSettle();
       expect(find.text('Campus Post'), findsNothing);
     });
@@ -345,6 +430,86 @@ void main() {
         find.text('You are posting too fast, please wait a few seconds.'),
         findsOneWidget,
       );
+    });
+
+    testWidgets(
+        'supports profile customizations in settings (username, avatar color, change password)',
+        (WidgetTester tester) async {
+      final authService = LocalAuthService(
+        presetUser: const ForumUser(
+          id: 'u1',
+          username: 'u/student',
+          isVerifiedAgu: true,
+          avatarColor: '#FF5722',
+        ),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            forumRepositoryProvider.overrideWithValue(LocalForumRepository()),
+            authServiceProvider.overrideWithValue(authService),
+          ],
+          child: const ForumApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+
+      // Change Username
+      await tester.scrollUntilVisible(find.text('Change Username'), 200.0);
+      await tester.ensureVisible(find.text('Change Username'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Change Username'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'campus_dev',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('u/campus_dev'), findsOneWidget);
+
+      // Avatar Color
+      await tester.scrollUntilVisible(find.text('Avatar Color'), 200.0);
+      await tester.ensureVisible(find.text('Avatar Color'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Avatar Color'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('avatar_color_#009688')));
+      await tester.pumpAndSettle();
+      expect(authService.presetUser?.avatarColor, '#009688');
+      expect(find.text('Avatar color updated.'), findsOneWidget);
+
+      // Change Password (mismatch -> valid)
+      await tester.scrollUntilVisible(find.text('Change Password'), 200.0);
+      await tester.ensureVisible(find.text('Change Password'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Change Password'));
+      await tester.pumpAndSettle();
+
+      final pwFields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(pwFields.at(0), 'newpass123');
+      await tester.enterText(pwFields.at(1), 'mismatch');
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Passwords do not match.'), findsOneWidget);
+
+      await tester.enterText(pwFields.at(1), 'newpass123');
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Password updated successfully.'), findsOneWidget);
+      expect(authService.lastChangedPassword, 'newpass123');
     });
   });
 }

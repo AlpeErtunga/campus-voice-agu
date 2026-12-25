@@ -125,15 +125,55 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
+  Future<void> _showForgotPasswordDialog() async {
+    final strings = ref.read(stringsProvider);
+
+    final identifier = await showDialog<String>(
+      context: context,
+      builder: (_) => _ForgotPasswordDialog(
+        initialValue: _emailController.text.trim(),
+        title: strings.resetPasswordTitle,
+        description: strings.resetPasswordDescription,
+        labelText: strings.emailOrUsernameLabel,
+        hintText: strings.emailOrUsernameHint,
+        cancelLabel: strings.cancel,
+        submitLabel: strings.sendResetLink,
+      ),
+    );
+
+    if (identifier == null || identifier.isEmpty || !mounted) return;
+
+    try {
+      await ref.read(authProvider.notifier).resetPassword(identifier);
+      if (mounted) {
+        _showSnackBar(
+          strings.resetPasswordSent,
+          backgroundColor: Colors.green.shade700,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        _showSnackBar(strings.operationFailed('$e'));
+      }
+    }
+  }
+
   Future<void> _submit() async {
     if (_isSubmitting) return;
     final strings = ref.read(stringsProvider);
-    final email = _emailController.text.trim();
+    final identifier = _emailController.text.trim();
     final password = _passwordController.text;
 
-    if (!isValidAguEmail(email)) {
-      _showSnackBar(strings.invalidAguEmail);
-      return;
+    if (_isSignUp) {
+      if (!isValidAguEmail(identifier)) {
+        _showSnackBar(strings.invalidAguEmail);
+        return;
+      }
+    } else {
+      if (identifier.isEmpty) {
+        _showSnackBar(strings.invalidEmailOrUsername);
+        return;
+      }
     }
     if (password.length < 6) {
       _showSnackBar(strings.invalidPassword);
@@ -148,7 +188,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       if (_isSignUp) {
         final signedInImmediately = await ref.read(authProvider.notifier).signUp(
-              email: email,
+              email: identifier,
               password: password,
               username: _nicknameController.text,
             );
@@ -164,7 +204,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         }
       } else {
         await ref.read(authProvider.notifier).signIn(
-              email: email,
+              identifier: identifier,
               password: password,
             );
         if (!mounted) return;
@@ -314,12 +354,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ],
                             TextField(
                               controller: _emailController,
-                              keyboardType: TextInputType.emailAddress,
+                              keyboardType: _isSignUp
+                                  ? TextInputType.emailAddress
+                                  : TextInputType.text,
                               textInputAction: TextInputAction.next,
                               decoration: InputDecoration(
-                                labelText: strings.aguEmailLabel,
-                                hintText: strings.aguEmailHint,
-                                prefixIcon: const Icon(Icons.school_outlined),
+                                labelText: _isSignUp
+                                    ? strings.aguEmailLabel
+                                    : strings.emailOrUsernameLabel,
+                                hintText: _isSignUp
+                                    ? strings.aguEmailHint
+                                    : strings.emailOrUsernameHint,
+                                prefixIcon: Icon(
+                                  _isSignUp
+                                      ? Icons.school_outlined
+                                      : Icons.alternate_email_rounded,
+                                ),
                               ),
                             ),
                             const SizedBox(height: 14),
@@ -346,6 +396,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 ),
                               ),
                             ),
+                            if (!_isSignUp) ...[
+                              const SizedBox(height: 4),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: _isSubmitting
+                                      ? null
+                                      : _showForgotPasswordDialog,
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  child: Text(
+                                    strings.forgotPassword,
+                                    style: const TextStyle(fontSize: 12.5),
+                                  ),
+                                ),
+                              ),
+                            ],
                             if (_isSignUp) ...[
                               const SizedBox(height: 12),
                               Row(
@@ -484,6 +558,82 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ForgotPasswordDialog extends StatefulWidget {
+  final String initialValue;
+  final String title;
+  final String description;
+  final String labelText;
+  final String hintText;
+  final String cancelLabel;
+  final String submitLabel;
+
+  const _ForgotPasswordDialog({
+    required this.initialValue,
+    required this.title,
+    required this.description,
+    required this.labelText,
+    required this.hintText,
+    required this.cancelLabel,
+    required this.submitLabel,
+  });
+
+  @override
+  State<_ForgotPasswordDialog> createState() => _ForgotPasswordDialogState();
+}
+
+class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.description,
+            style: const TextStyle(fontSize: 13, height: 1.4),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: widget.labelText,
+              hintText: widget.hintText,
+              prefixIcon: const Icon(Icons.mail_outline),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(widget.cancelLabel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: Text(widget.submitLabel),
+        ),
+      ],
     );
   }
 }

@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/widgets/forum_badges.dart';
 import '../../../../core/widgets/responsive_body.dart';
+import '../../../admin/presentation/screens/admin_moderation_screen.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../auth/presentation/screens/login_screen.dart';
 import '../../../post_detail/presentation/screens/post_detail_screen.dart';
+import '../../../profile/presentation/screens/profile_screen.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../../settings/presentation/screens/settings_screen.dart';
 import '../../data/forum_repository.dart';
@@ -12,16 +16,30 @@ import '../providers/feed_provider.dart';
 import '../widgets/add_message_sheet.dart';
 import '../widgets/message_card.dart';
 
-class ForumHomeScreen extends ConsumerWidget {
+class ForumHomeScreen extends ConsumerStatefulWidget {
   const ForumHomeScreen({super.key});
 
-  void _showSnackBar(BuildContext context, SnackBar snackBar) {
+  @override
+  ConsumerState<ForumHomeScreen> createState() => _ForumHomeScreenState();
+}
+
+class _ForumHomeScreenState extends ConsumerState<ForumHomeScreen> {
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _showSnackBar(SnackBar snackBar) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(snackBar);
   }
 
-  void _openLogin(BuildContext context) {
+  void _openLogin() {
     ScaffoldMessenger.of(context).clearSnackBars();
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -30,33 +48,29 @@ class ForumHomeScreen extends ConsumerWidget {
     );
   }
 
-  void _showVerifyRequired(BuildContext context, WidgetRef ref) {
+  void _showVerifyRequired() {
     final strings = ref.read(stringsProvider);
     _showSnackBar(
-      context,
       SnackBar(
         content: Text(strings.verifyToVoteOrReport),
         duration: const Duration(seconds: 3),
         action: SnackBarAction(
           label: strings.signInTab,
-          onPressed: () => _openLogin(context),
+          onPressed: _openLogin,
         ),
       ),
     );
   }
 
   Future<void> _runFeedAction(
-    BuildContext context,
-    WidgetRef ref,
     Future<void> Function() action, {
     String? successMessage,
   }) async {
     final strings = ref.read(stringsProvider);
     try {
       await action();
-      if (successMessage != null && context.mounted) {
+      if (successMessage != null && mounted) {
         _showSnackBar(
-          context,
           SnackBar(
             content: Text(successMessage),
             duration: const Duration(seconds: 2),
@@ -64,24 +78,118 @@ class ForumHomeScreen extends ConsumerWidget {
         );
       }
     } on VerificationRequiredException {
-      if (context.mounted) {
-        _showVerifyRequired(context, ref);
-      }
+      if (mounted) _showVerifyRequired();
     } catch (e) {
-      if (context.mounted) {
+      if (mounted) {
         _showSnackBar(
-          context,
           SnackBar(content: Text(strings.operationFailed('$e'))),
         );
       }
     }
   }
 
-  void _openAddMessagePanel(BuildContext context, WidgetRef ref) {
+  Future<void> _confirmAndDeletePost(ForumMessage message) async {
+    final strings = ref.read(stringsProvider);
+    final confirmed = await showDeleteConfirmDialog(
+      context: context,
+      title: strings.confirmDeleteTitle,
+      message: strings.confirmDeletePostBody,
+      strings: strings,
+    );
+    if (!confirmed || !mounted) return;
+
+    final notifier = ref.read(feedProvider.notifier);
+    final undoDuration = ref.read(undoDeleteDurationProvider);
+    final messenger = ScaffoldMessenger.of(context);
+
+    notifier.scheduleDeleteMessage(
+      message.id,
+      onError: (e) {
+        messenger
+          ..clearSnackBars()
+          ..showSnackBar(SnackBar(content: Text(strings.operationFailed('$e'))));
+      },
+    );
+
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(strings.postDeletedUndo),
+          duration: undoDuration,
+          action: SnackBarAction(
+            label: strings.undo,
+            onPressed: () {
+              notifier.undoDeleteMessage(message.id);
+              messenger
+                ..clearSnackBars()
+                ..showSnackBar(
+                  SnackBar(
+                    content: Text(strings.restoredMessage),
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+            },
+          ),
+        ),
+      );
+  }
+
+  Future<void> _confirmAndReportPost(ForumMessage message) async {
+    final isVerified = ref.read(currentUserProvider).isVerifiedAgu;
+    if (!isVerified) {
+      _showVerifyRequired();
+      return;
+    }
+    final strings = ref.read(stringsProvider);
+    final reason = await showReportDialog(context: context, strings: strings);
+    if (reason == null || !mounted) return;
+
+    await _runFeedAction(
+      () => ref
+          .read(feedProvider.notifier)
+          .reportMessage(message.id, reason: reason),
+      successMessage: strings.reportSubmitted,
+    );
+  }
+
+  Future<void> _sharePost(ForumMessage message) async {
+    final strings = ref.read(stringsProvider);
+    final shareText =
+        '${message.title}\nhttps://alpeertunga.github.io/campus-voice-agu/#/post/${message.id}';
+    await Clipboard.setData(ClipboardData(text: shareText));
+    if (mounted) {
+      _showSnackBar(
+        SnackBar(
+          content: Text(strings.shareCopiedMessage),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  Future<void> _toggleBookmark(String postId, bool wasBookmarked) async {
+    final strings = ref.read(stringsProvider);
+    await ref.read(bookmarksProvider.notifier).toggle(postId);
+    if (mounted) {
+      _showSnackBar(
+        SnackBar(
+          content: Text(
+            wasBookmarked
+                ? strings.removedSavedPostMessage
+                : strings.savedPostMessage,
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  void _openAddMessagePanel() {
     final strings = ref.read(stringsProvider);
     final currentUser = ref.read(currentUserProvider);
     if (!currentUser.isVerifiedAgu) {
-      _showVerifyRequired(context, ref);
+      _showVerifyRequired();
       return;
     }
 
@@ -110,9 +218,8 @@ class ForumHomeScreen extends ConsumerWidget {
                     content: content,
                     attachment: attachment,
                   );
-              if (context.mounted) {
+              if (mounted) {
                 _showSnackBar(
-                  context,
                   SnackBar(
                     content: Row(
                       children: [
@@ -135,9 +242,8 @@ class ForumHomeScreen extends ConsumerWidget {
               }
               return true;
             } on CooldownActiveException {
-              if (context.mounted) {
+              if (mounted) {
                 _showSnackBar(
-                  context,
                   SnackBar(
                     content: Text(strings.cooldownWarning),
                     behavior: SnackBarBehavior.floating,
@@ -146,9 +252,8 @@ class ForumHomeScreen extends ConsumerWidget {
               }
               return false;
             } catch (e) {
-              if (context.mounted) {
+              if (mounted) {
                 _showSnackBar(
-                  context,
                   SnackBar(content: Text(strings.operationFailed('$e'))),
                 );
               }
@@ -160,7 +265,7 @@ class ForumHomeScreen extends ConsumerWidget {
     );
   }
 
-  void _openPostDetail(BuildContext context, String messageId) {
+  void _openPostDetail(String messageId) {
     ScaffoldMessenger.of(context).clearSnackBars();
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -169,7 +274,7 @@ class ForumHomeScreen extends ConsumerWidget {
     );
   }
 
-  void _openSettings(BuildContext context) {
+  void _openSettings() {
     ScaffoldMessenger.of(context).clearSnackBars();
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -178,14 +283,37 @@ class ForumHomeScreen extends ConsumerWidget {
     );
   }
 
+  void _openProfile() {
+    ScaffoldMessenger.of(context).clearSnackBars();
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const ProfileScreen(),
+      ),
+    );
+  }
+
+  void _openModeration() {
+    ScaffoldMessenger.of(context).clearSnackBars();
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const AdminModerationScreen(),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final feedAsync = ref.watch(filteredFeedProvider);
     final selectedCategory = ref.watch(selectedCategoryProvider);
     final sortOrder = ref.watch(feedSortOrderProvider);
+    final searchQuery = ref.watch(searchQueryProvider);
+    final visibleLimit = ref.watch(visiblePostLimitProvider);
+    final bookmarks = ref.watch(bookmarksProvider);
     final strings = ref.watch(stringsProvider);
-    final isLoggedIn = ref.watch(authProvider.select((s) => s.isLoggedIn));
+    final auth = ref.watch(authProvider);
+    final isLoggedIn = auth.isLoggedIn;
+    final currentUser = auth.user;
 
     return Scaffold(
       appBar: AppBar(
@@ -204,11 +332,14 @@ class ForumHomeScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Text(
-              strings.appTitle,
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 19,
+            Flexible(
+              child: Text(
+                strings.appTitle,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 19,
+                ),
               ),
             ),
           ],
@@ -218,7 +349,7 @@ class ForumHomeScreen extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.only(right: 4.0),
               child: FilledButton.tonalIcon(
-                onPressed: () => _openLogin(context),
+                onPressed: _openLogin,
                 icon: const Icon(Icons.login_rounded, size: 17),
                 label: Text(strings.signInTab),
                 style: FilledButton.styleFrom(
@@ -227,10 +358,22 @@ class ForumHomeScreen extends ConsumerWidget {
                 ),
               ),
             ),
+          if (isLoggedIn)
+            IconButton(
+              tooltip: strings.profile,
+              icon: const Icon(Icons.person_outline_rounded),
+              onPressed: _openProfile,
+            ),
+          if (isLoggedIn && currentUser.isAdmin)
+            IconButton(
+              tooltip: strings.moderationPanel,
+              icon: const Icon(Icons.admin_panel_settings_outlined),
+              onPressed: _openModeration,
+            ),
           IconButton(
             tooltip: strings.settingsTooltip,
             icon: const Icon(Icons.settings_outlined),
-            onPressed: () => _openSettings(context),
+            onPressed: _openSettings,
           ),
           Padding(
             padding: const EdgeInsets.only(right: 8.0),
@@ -241,7 +384,7 @@ class ForumHomeScreen extends ConsumerWidget {
                 backgroundColor: theme.colorScheme.primaryContainer,
                 foregroundColor: theme.colorScheme.onPrimaryContainer,
               ),
-              onPressed: () => _openAddMessagePanel(context, ref),
+              onPressed: _openAddMessagePanel,
             ),
           ),
         ],
@@ -250,10 +393,26 @@ class ForumHomeScreen extends ConsumerWidget {
         child: Column(
           children: [
             _FilterAndSortBar(
+              searchController: _searchController,
+              searchQuery: searchQuery,
               selectedCategory: selectedCategory,
               sortOrder: sortOrder,
-              onCategorySelected: (cat) =>
-                  ref.read(selectedCategoryProvider.notifier).state = cat,
+              onSearchChanged: (value) {
+                ref.read(searchQueryProvider.notifier).state = value;
+                ref.read(visiblePostLimitProvider.notifier).state =
+                    kDefaultFeedPageSize;
+              },
+              onClearSearch: () {
+                _searchController.clear();
+                ref.read(searchQueryProvider.notifier).state = '';
+                ref.read(visiblePostLimitProvider.notifier).state =
+                    kDefaultFeedPageSize;
+              },
+              onCategorySelected: (cat) {
+                ref.read(selectedCategoryProvider.notifier).state = cat;
+                ref.read(visiblePostLimitProvider.notifier).state =
+                    kDefaultFeedPageSize;
+              },
               onSortChanged: (order) =>
                   ref.read(feedSortOrderProvider.notifier).state = order,
             ),
@@ -281,6 +440,11 @@ class ForumHomeScreen extends ConsumerWidget {
                 ),
                 data: (messages) {
                   if (messages.isEmpty) {
+                    final emptyTitle = searchQuery.trim().isNotEmpty
+                        ? strings.noSearchResults
+                        : (selectedCategory == ForumCategories.all
+                            ? strings.noMessagesTitle
+                            : strings.noCategoryMessages);
                     return Center(
                       child: Padding(
                         padding: const EdgeInsets.all(24.0),
@@ -288,62 +452,100 @@ class ForumHomeScreen extends ConsumerWidget {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(
-                              Icons.mark_chat_unread_outlined,
+                              searchQuery.trim().isNotEmpty
+                                  ? Icons.search_off_rounded
+                                  : Icons.mark_chat_unread_outlined,
                               size: 64,
                               color: Colors.grey.withAlpha(120),
                             ),
                             const SizedBox(height: 16),
                             Text(
-                              selectedCategory == ForumCategories.all
-                                  ? strings.noMessagesTitle
-                                  : strings.noCategoryMessages,
+                              emptyTitle,
                               style: const TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
                               ),
                               textAlign: TextAlign.center,
                             ),
-                            const SizedBox(height: 8),
-                            Text(
-                              strings.noMessagesSubtitle,
-                              style: const TextStyle(color: Colors.grey),
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 16),
-                            FilledButton.icon(
-                              onPressed: () =>
-                                  _openAddMessagePanel(context, ref),
-                              icon: const Icon(Icons.add),
-                              label: Text(strings.addFirstMessage),
-                            ),
+                            if (searchQuery.trim().isEmpty) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                strings.noMessagesSubtitle,
+                                style: const TextStyle(color: Colors.grey),
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 16),
+                              FilledButton.icon(
+                                onPressed: _openAddMessagePanel,
+                                icon: const Icon(Icons.add),
+                                label: Text(strings.addFirstMessage),
+                              ),
+                            ],
                           ],
                         ),
                       ),
                     );
                   }
 
+                  final shownMessages = messages.length > visibleLimit
+                      ? messages.sublist(0, visibleLimit)
+                      : messages;
+                  final hasMore = messages.length > shownMessages.length;
+
                   return RefreshIndicator(
                     onRefresh: () => ref.read(feedProvider.notifier).refresh(),
                     child: ListView.builder(
                       padding: const EdgeInsets.symmetric(vertical: 8),
-                      itemCount: messages.length,
+                      itemCount: shownMessages.length + (hasMore ? 1 : 0),
                       itemBuilder: (context, index) {
-                        final message = messages[index];
-                        final isVerified = ref.read(currentUserProvider).isVerifiedAgu;
-                        void showVerifyWarning() =>
-                            _showVerifyRequired(context, ref);
+                        if (hasMore && index == shownMessages.length) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            child: Column(
+                              children: [
+                                Text(
+                                  strings.showingCount(
+                                    shownMessages.length,
+                                    messages.length,
+                                  ),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.grey.shade500,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                OutlinedButton.icon(
+                                  onPressed: () {
+                                    ref
+                                        .read(visiblePostLimitProvider.notifier)
+                                        .state += kDefaultFeedPageSize;
+                                  },
+                                  icon: const Icon(Icons.expand_more_rounded),
+                                  label: Text(strings.loadMore),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+
+                        final message = shownMessages[index];
+                        final isVerified =
+                            ref.read(currentUserProvider).isVerifiedAgu;
+                        final isBookmarked = bookmarks.contains(message.id);
 
                         return MessageCard(
                           key: ValueKey(message.id),
                           message: message,
+                          isBookmarked: isBookmarked,
                           onUpvote: () {
                             if (!isVerified) {
-                              showVerifyWarning();
+                              _showVerifyRequired();
                               return;
                             }
                             _runFeedAction(
-                              context,
-                              ref,
                               () => ref
                                   .read(feedProvider.notifier)
                                   .voteMessage(messageId: message.id, vote: 1),
@@ -351,48 +553,28 @@ class ForumHomeScreen extends ConsumerWidget {
                           },
                           onDownvote: () {
                             if (!isVerified) {
-                              showVerifyWarning();
+                              _showVerifyRequired();
                               return;
                             }
                             _runFeedAction(
-                              context,
-                              ref,
                               () => ref
                                   .read(feedProvider.notifier)
                                   .voteMessage(messageId: message.id, vote: -1),
                             );
                           },
-                          onCommentTap: () =>
-                              _openPostDetail(context, message.id),
-                          onDeleteTap: () => _runFeedAction(
-                            context,
-                            ref,
-                            () => ref
-                                .read(feedProvider.notifier)
-                                .deleteMessage(message.id),
-                          ),
-                          onReportTap: () {
-                            if (!isVerified) {
-                              showVerifyWarning();
-                              return;
-                            }
-                            _runFeedAction(
-                              context,
-                              ref,
-                              () => ref
-                                  .read(feedProvider.notifier)
-                                  .reportMessage(message.id),
-                              successMessage: strings.reportSubmitted,
-                            );
-                          },
-                          onStatusChanged: (status) => _runFeedAction(
-                            context,
-                            ref,
+                          onCommentTap: () => _openPostDetail(message.id),
+                          onBookmarkTap: () =>
+                              _toggleBookmark(message.id, isBookmarked),
+                          onShareTap: () => _sharePost(message),
+                          onDeleteTap: () => _confirmAndDeletePost(message),
+                          onReportTap: () => _confirmAndReportPost(message),
+                          onStatusChanged: (result) => _runFeedAction(
                             () => ref
                                 .read(feedProvider.notifier)
                                 .updateMessageStatus(
                                   messageId: message.id,
-                                  status: status,
+                                  status: result.status,
+                                  statusNote: result.note,
                                 ),
                           ),
                         );
@@ -410,14 +592,22 @@ class ForumHomeScreen extends ConsumerWidget {
 }
 
 class _FilterAndSortBar extends ConsumerWidget {
+  final TextEditingController searchController;
+  final String searchQuery;
   final String selectedCategory;
   final FeedSortOrder sortOrder;
+  final ValueChanged<String> onSearchChanged;
+  final VoidCallback onClearSearch;
   final ValueChanged<String> onCategorySelected;
   final ValueChanged<FeedSortOrder> onSortChanged;
 
   const _FilterAndSortBar({
+    required this.searchController,
+    required this.searchQuery,
     required this.selectedCategory,
     required this.sortOrder,
+    required this.onSearchChanged,
+    required this.onClearSearch,
     required this.onCategorySelected,
     required this.onSortChanged,
   });
@@ -432,6 +622,27 @@ class _FilterAndSortBar extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          TextField(
+            controller: searchController,
+            onChanged: onSearchChanged,
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              hintText: strings.searchHint,
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 10,
+              ),
+              prefixIcon: const Icon(Icons.search_rounded, size: 20),
+              suffixIcon: searchQuery.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      onPressed: onClearSearch,
+                    )
+                  : null,
+            ),
+          ),
+          const SizedBox(height: 8),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(

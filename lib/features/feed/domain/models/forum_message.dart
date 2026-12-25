@@ -196,6 +196,54 @@ class ForumComment {
   }
 }
 
+class ForumReport {
+  final String id;
+  final String targetType; // 'post' or 'comment'
+  final String targetId;
+  final String? postId;
+  final String reporterId;
+  final String reporterName;
+  final String? targetAuthorId;
+  final String? targetAuthorName;
+  final String targetPreview;
+  final String reason;
+  final DateTime createdAt;
+
+  const ForumReport({
+    required this.id,
+    required this.targetType,
+    required this.targetId,
+    this.postId,
+    required this.reporterId,
+    required this.reporterName,
+    this.targetAuthorId,
+    this.targetAuthorName,
+    required this.targetPreview,
+    required this.reason,
+    required this.createdAt,
+  });
+
+  String get timeAgo => formatTimeAgo(createdAt);
+}
+
+class ModerationProfile {
+  final String id;
+  final String nickname;
+  final String role;
+  final bool isVerifiedAgu;
+  final bool isBanned;
+  final String avatarColor;
+
+  const ModerationProfile({
+    required this.id,
+    required this.nickname,
+    required this.role,
+    required this.isVerifiedAgu,
+    required this.isBanned,
+    this.avatarColor = '',
+  });
+}
+
 class ForumMessage {
   final String id;
   final String authorId;
@@ -205,6 +253,7 @@ class ForumMessage {
   final String community;
   final String category;
   final String status;
+  final String? statusNote;
   final String title;
   final String content;
   final DateTime createdAt;
@@ -223,6 +272,7 @@ class ForumMessage {
     required this.community,
     this.category = ForumCategories.general,
     this.status = PostStatuses.open,
+    this.statusNote,
     required this.title,
     required this.content,
     required this.createdAt,
@@ -252,6 +302,8 @@ class ForumMessage {
     String? community,
     String? category,
     String? status,
+    String? statusNote,
+    bool clearStatusNote = false,
     String? title,
     String? content,
     DateTime? createdAt,
@@ -270,6 +322,7 @@ class ForumMessage {
       community: community ?? this.community,
       category: category ?? this.category,
       status: status ?? this.status,
+      statusNote: clearStatusNote ? null : (statusNote ?? this.statusNote),
       title: title ?? this.title,
       content: content ?? this.content,
       createdAt: createdAt ?? this.createdAt,
@@ -291,6 +344,7 @@ class ForumMessage {
       'community': community,
       'category': category,
       'status': status,
+      'statusNote': statusNote,
       'title': title,
       'content': content,
       'createdAt': createdAt.toIso8601String(),
@@ -316,6 +370,7 @@ class ForumMessage {
       community: json['community'] as String? ?? '',
       category: json['category'] as String? ?? ForumCategories.general,
       status: json['status'] as String? ?? PostStatuses.open,
+      statusNote: json['statusNote'] as String?,
       title: json['title'] as String,
       content: json['content'] as String,
       createdAt: DateTime.parse(json['createdAt'] as String),

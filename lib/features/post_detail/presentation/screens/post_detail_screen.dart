@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/utils/color_utils.dart';
 import '../../../../core/widgets/attachment_preview.dart';
@@ -111,19 +112,57 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   }
 
   Future<void> _deleteComment(ForumComment comment) async {
-    await _runAction(() async {
-      await ref.read(feedProvider.notifier).deleteComment(
-            messageId: widget.messageId,
-            commentId: comment.id,
-          );
-      if (mounted) {
-        setState(() {
-          if (_replyingToComment?.id == comment.id) {
-            _replyingToComment = null;
-          }
-        });
+    final strings = ref.read(stringsProvider);
+    final confirmed = await showDeleteConfirmDialog(
+      context: context,
+      title: strings.confirmDeleteTitle,
+      message: strings.confirmDeleteCommentBody,
+      strings: strings,
+    );
+    if (!confirmed || !mounted) return;
+
+    final notifier = ref.read(feedProvider.notifier);
+    final undoDuration = ref.read(undoDeleteDurationProvider);
+    final messenger = ScaffoldMessenger.of(context);
+
+    setState(() {
+      if (_replyingToComment?.id == comment.id) {
+        _replyingToComment = null;
       }
     });
+
+    notifier.scheduleDeleteComment(
+      messageId: widget.messageId,
+      commentId: comment.id,
+      onError: (e) {
+        messenger
+          ..clearSnackBars()
+          ..showSnackBar(SnackBar(content: Text(strings.operationFailed('$e'))));
+      },
+    );
+
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(strings.commentDeletedUndo),
+          duration: undoDuration,
+          action: SnackBarAction(
+            label: strings.undo,
+            onPressed: () {
+              notifier.undoDeleteComment(comment.id);
+              messenger
+                ..clearSnackBars()
+                ..showSnackBar(
+                  SnackBar(
+                    content: Text(strings.restoredMessage),
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+            },
+          ),
+        ),
+      );
   }
 
   Future<void> _submitComment() async {
@@ -169,20 +208,99 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(strings.operationFailed('$e'))),
-        );
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            SnackBar(content: Text(strings.operationFailed('$e'))),
+          );
       }
     }
   }
 
   Future<void> _deletePost() async {
-    await _runAction(() async {
-      await ref.read(feedProvider.notifier).deleteMessage(widget.messageId);
-      if (mounted) {
-        Navigator.of(context).pop();
-      }
-    });
+    final strings = ref.read(stringsProvider);
+    final confirmed = await showDeleteConfirmDialog(
+      context: context,
+      title: strings.confirmDeleteTitle,
+      message: strings.confirmDeletePostBody,
+      strings: strings,
+    );
+    if (!confirmed || !mounted) return;
+
+    final notifier = ref.read(feedProvider.notifier);
+    final undoDuration = ref.read(undoDeleteDurationProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    final postId = widget.messageId;
+
+    notifier.scheduleDeleteMessage(
+      postId,
+      onError: (e) {
+        messenger
+          ..clearSnackBars()
+          ..showSnackBar(SnackBar(content: Text(strings.operationFailed('$e'))));
+      },
+    );
+
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(strings.postDeletedUndo),
+          duration: undoDuration,
+          action: SnackBarAction(
+            label: strings.undo,
+            onPressed: () {
+              notifier.undoDeleteMessage(postId);
+              messenger
+                ..clearSnackBars()
+                ..showSnackBar(
+                  SnackBar(
+                    content: Text(strings.restoredMessage),
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+            },
+          ),
+        ),
+      );
+
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _sharePost(ForumMessage message) async {
+    final strings = ref.read(stringsProvider);
+    final shareText =
+        '${message.title}\nhttps://alpeertunga.github.io/campus-voice-agu/#/post/${message.id}';
+    await Clipboard.setData(ClipboardData(text: shareText));
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(strings.shareCopiedMessage),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+    }
+  }
+
+  Future<void> _toggleBookmark(String postId, bool wasBookmarked) async {
+    final strings = ref.read(stringsProvider);
+    await ref.read(bookmarksProvider.notifier).toggle(postId);
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              wasBookmarked
+                  ? strings.removedSavedPostMessage
+                  : strings.savedPostMessage,
+            ),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+    }
   }
 
   @override
@@ -190,6 +308,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     final message = ref.watch(postByIdProvider(widget.messageId));
     final strings = ref.watch(stringsProvider);
     final currentUser = ref.watch(currentUserProvider);
+    final bookmarks = ref.watch(bookmarksProvider);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
@@ -205,6 +324,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       authorName: message.author,
     );
     final canDeletePost = currentUser.isAdmin || isAuthor;
+    final isBookmarked = bookmarks.contains(message.id);
 
     return Scaffold(
       appBar: AppBar(
@@ -219,16 +339,18 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
               if (value == 'delete' && canDeletePost) {
                 await _deletePost();
               } else if (value == 'status' && currentUser.isAdmin) {
-                final nextStatus = await showStatusPickerDialog(
+                final result = await showStatusPickerDialog(
                   context: context,
                   currentStatus: message.status,
+                  currentNote: message.statusNote,
                   strings: strings,
                 );
-                if (nextStatus != null) {
+                if (result != null) {
                   await _runAction(
                     () => ref.read(feedProvider.notifier).updateMessageStatus(
                           messageId: message.id,
-                          status: nextStatus,
+                          status: result.status,
+                          statusNote: result.note,
                         ),
                   );
                 }
@@ -237,9 +359,13 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                   _showVerifyRequiredSnackBar();
                   return;
                 }
+                final reason =
+                    await showReportDialog(context: context, strings: strings);
+                if (reason == null || !mounted) return;
                 await _runAction(
-                  () =>
-                      ref.read(feedProvider.notifier).reportMessage(message.id),
+                  () => ref
+                      .read(feedProvider.notifier)
+                      .reportMessage(message.id, reason: reason),
                   successMessage: strings.reportSubmitted,
                 );
               }
@@ -328,14 +454,20 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                   _PostHeaderSection(
                     message: message,
                     isDark: isDark,
+                    isBookmarked: isBookmarked,
                     categoryLabel: strings.categoryLabel(message.category),
                     statusLabel: strings.statusLabel(message.status),
+                    officialNoteTitle: strings.officialNoteTitle,
                     reportedLabel: strings.reportedBadge,
                     verifiedShort: strings.verifiedAguShort,
                     verifiedTooltip: strings.verifiedAguBadge,
                     openDocumentLabel: strings.openDocument,
                     upvoteTooltip: strings.upvoteTooltip,
                     downvoteTooltip: strings.downvoteTooltip,
+                    bookmarkTooltip: isBookmarked
+                        ? strings.removeBookmarkTooltip
+                        : strings.bookmarkTooltip,
+                    shareTooltip: strings.shareTooltip,
                     onUpvote: () {
                       if (!currentUser.isVerifiedAgu) {
                         _showVerifyRequiredSnackBar();
@@ -358,6 +490,9 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                             .voteMessage(messageId: message.id, vote: -1),
                       );
                     },
+                    onBookmarkTap: () =>
+                        _toggleBookmark(message.id, isBookmarked),
+                    onShareTap: () => _sharePost(message),
                   ),
                   const Divider(height: 1),
                   Padding(
@@ -425,15 +560,21 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                           );
                         },
                         onDeleteTap: _deleteComment,
-                        onReportTap: (c) {
+                        onReportTap: (c) async {
                           if (!currentUser.isVerifiedAgu) {
                             _showVerifyRequiredSnackBar();
                             return;
                           }
-                          _runAction(
+                          final reason = await showReportDialog(
+                            context: context,
+                            strings: strings,
+                          );
+                          if (reason == null || !mounted) return;
+                          await _runAction(
                             () => ref.read(feedProvider.notifier).reportComment(
                                   messageId: message.id,
                                   commentId: c.id,
+                                  reason: reason,
                                 ),
                             successMessage: strings.reportSubmitted,
                           );
@@ -466,30 +607,42 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
 class _PostHeaderSection extends StatelessWidget {
   final ForumMessage message;
   final bool isDark;
+  final bool isBookmarked;
   final String categoryLabel;
   final String statusLabel;
+  final String officialNoteTitle;
   final String reportedLabel;
   final String verifiedShort;
   final String verifiedTooltip;
   final String openDocumentLabel;
   final String upvoteTooltip;
   final String downvoteTooltip;
+  final String bookmarkTooltip;
+  final String shareTooltip;
   final VoidCallback onUpvote;
   final VoidCallback onDownvote;
+  final VoidCallback onBookmarkTap;
+  final VoidCallback onShareTap;
 
   const _PostHeaderSection({
     required this.message,
     required this.isDark,
+    required this.isBookmarked,
     required this.categoryLabel,
     required this.statusLabel,
+    required this.officialNoteTitle,
     required this.reportedLabel,
     required this.verifiedShort,
     required this.verifiedTooltip,
     required this.openDocumentLabel,
     required this.upvoteTooltip,
     required this.downvoteTooltip,
+    required this.bookmarkTooltip,
+    required this.shareTooltip,
     required this.onUpvote,
     required this.onDownvote,
+    required this.onBookmarkTap,
+    required this.onShareTap,
   });
 
   @override
@@ -625,6 +778,15 @@ class _PostHeaderSection extends StatelessWidget {
               openDocumentLabel: openDocumentLabel,
             ),
           ],
+          if (message.statusNote != null &&
+              message.statusNote!.trim().isNotEmpty) ...[
+            const SizedBox(height: 12),
+            StatusNoteBanner(
+              status: message.status,
+              title: officialNoteTitle,
+              note: message.statusNote!,
+            ),
+          ],
           const SizedBox(height: 14),
           Row(
             children: [
@@ -690,6 +852,29 @@ class _PostHeaderSection extends StatelessWidget {
                     ),
                   ],
                 ),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: bookmarkTooltip,
+                icon: Icon(
+                  isBookmarked
+                      ? Icons.bookmark_rounded
+                      : Icons.bookmark_border_rounded,
+                  size: 20,
+                  color: isBookmarked
+                      ? Colors.deepOrange
+                      : (isDark ? Colors.grey.shade400 : Colors.grey.shade700),
+                ),
+                onPressed: onBookmarkTap,
+              ),
+              IconButton(
+                tooltip: shareTooltip,
+                icon: Icon(
+                  Icons.share_outlined,
+                  size: 19,
+                  color: isDark ? Colors.grey.shade400 : Colors.grey.shade700,
+                ),
+                onPressed: onShareTap,
               ),
             ],
           ),

@@ -93,13 +93,13 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<void> signIn({
-    required String email,
+    required String identifier,
     required String password,
   }) async {
     _isManualAuthInProgress = true;
     try {
       final user = await _service.signInWithPassword(
-        email: email,
+        identifier: identifier,
         password: password,
       );
       state = AuthState(isLoggedIn: true, user: user);
@@ -109,6 +109,25 @@ class AuthNotifier extends Notifier<AuthState> {
     } finally {
       _isManualAuthInProgress = false;
     }
+  }
+
+  Future<void> resetPassword(String identifier) {
+    return _service.resetPassword(identifier);
+  }
+
+  Future<void> updateNickname(String rawNickname) async {
+    final formatted = _formatNickname(rawNickname);
+    final updated = await _service.updateNickname(formatted);
+    state = AuthState(isLoggedIn: true, user: updated);
+  }
+
+  Future<void> updateAvatarColor(String hexColor) async {
+    final updated = await _service.updateAvatarColor(hexColor);
+    state = AuthState(isLoggedIn: true, user: updated);
+  }
+
+  Future<void> changePassword({required String newPassword}) {
+    return _service.changePassword(newPassword: newPassword);
   }
 
   Future<void> logout() async {

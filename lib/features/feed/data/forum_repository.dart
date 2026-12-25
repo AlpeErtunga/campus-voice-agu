@@ -33,9 +33,13 @@ abstract class ForumRepository {
   Future<ForumMessage> updateMessageStatus({
     required String messageId,
     required String status,
+    String? statusNote,
   });
 
-  Future<ForumMessage> reportMessage(String messageId);
+  Future<ForumMessage> reportMessage(
+    String messageId, {
+    String reason = 'inappropriate',
+  });
 
   Future<ForumMessage> addComment({
     required String messageId,
@@ -54,6 +58,7 @@ abstract class ForumRepository {
   Future<ForumMessage> reportComment({
     required String messageId,
     required String commentId,
+    String reason = 'inappropriate',
   });
 
   Future<ForumMessage> deleteComment({
@@ -62,6 +67,17 @@ abstract class ForumRepository {
   });
 
   Future<void> deleteMessage(String messageId);
+
+  Future<List<ForumReport>> getReports();
+
+  Future<void> dismissReport(String reportId);
+
+  Future<List<ModerationProfile>> getProfiles();
+
+  Future<void> setUserBanned({
+    required String userId,
+    required bool banned,
+  });
 
   Future<List<ForumMessage>> loadSampleAguData();
 
@@ -154,6 +170,8 @@ List<ForumMessage> aguSampleSeedMessages() {
 
 class MockForumRepository implements ForumRepository {
   final List<ForumMessage> _messages;
+  final List<ForumReport> _reports = [];
+  final Map<String, ModerationProfile> _profiles = {};
   int _idCounter = 100;
 
   MockForumRepository({List<ForumMessage>? initialMessages})
@@ -237,24 +255,52 @@ class MockForumRepository implements ForumRepository {
   Future<ForumMessage> updateMessageStatus({
     required String messageId,
     required String status,
+    String? statusNote,
   }) async {
     final index = _messages.indexWhere((m) => m.id == messageId);
     if (index == -1) {
       throw StateError('Message $messageId not found');
     }
-    final updated = _messages[index].copyWith(status: status);
+    final trimmedNote = statusNote?.trim();
+    final updated = _messages[index].copyWith(
+      status: status,
+      statusNote: (trimmedNote == null || trimmedNote.isEmpty)
+          ? null
+          : trimmedNote,
+      clearStatusNote: trimmedNote == null || trimmedNote.isEmpty,
+    );
     _messages[index] = updated;
     return updated;
   }
 
   @override
-  Future<ForumMessage> reportMessage(String messageId) async {
+  Future<ForumMessage> reportMessage(
+    String messageId, {
+    String reason = 'inappropriate',
+  }) async {
     final index = _messages.indexWhere((m) => m.id == messageId);
     if (index == -1) {
       throw StateError('Message $messageId not found');
     }
-    final updated = _messages[index].copyWith(isReported: true);
+    final current = _messages[index];
+    final updated = current.copyWith(isReported: true);
     _messages[index] = updated;
+    _reports.insert(
+      0,
+      ForumReport(
+        id: _nextId('rep'),
+        targetType: 'post',
+        targetId: messageId,
+        postId: messageId,
+        reporterId: 'local_reporter',
+        reporterName: 'u/reporter',
+        targetAuthorId: current.authorId,
+        targetAuthorName: current.author,
+        targetPreview: current.title,
+        reason: reason,
+        createdAt: DateTime.now(),
+      ),
+    );
     return updated;
   }
 
@@ -322,20 +368,88 @@ class MockForumRepository implements ForumRepository {
   Future<ForumMessage> reportComment({
     required String messageId,
     required String commentId,
+    String reason = 'inappropriate',
   }) async {
     final index = _messages.indexWhere((m) => m.id == messageId);
     if (index == -1) {
       throw StateError('Message $messageId not found');
     }
     final current = _messages[index];
+    ForumComment? reportedTarget;
     final updatedComments = _mapCommentTree(
       current.comments,
       commentId,
-      (c) => c.copyWith(isReported: true),
+      (c) {
+        reportedTarget = c;
+        return c.copyWith(isReported: true);
+      },
     );
     final updated = current.copyWith(comments: updatedComments);
     _messages[index] = updated;
+    _reports.insert(
+      0,
+      ForumReport(
+        id: _nextId('rep'),
+        targetType: 'comment',
+        targetId: commentId,
+        postId: messageId,
+        reporterId: 'local_reporter',
+        reporterName: 'u/reporter',
+        targetAuthorId: reportedTarget?.authorId,
+        targetAuthorName: reportedTarget?.author,
+        targetPreview: reportedTarget?.text ?? '',
+        reason: reason,
+        createdAt: DateTime.now(),
+      ),
+    );
     return updated;
+  }
+
+  @override
+  Future<List<ForumReport>> getReports() async =>
+      List<ForumReport>.unmodifiable(_reports);
+
+  @override
+  Future<void> dismissReport(String reportId) async {
+    _reports.removeWhere((r) => r.id == reportId);
+  }
+
+  @override
+  Future<List<ModerationProfile>> getProfiles() async {
+    for (final m in _messages) {
+      if (m.authorId.isNotEmpty) {
+        _profiles.putIfAbsent(
+          m.authorId,
+          () => ModerationProfile(
+            id: m.authorId,
+            nickname: m.author,
+            role: 'student',
+            isVerifiedAgu: m.authorIsVerified,
+            isBanned: false,
+            avatarColor: m.authorAvatar,
+          ),
+        );
+      }
+    }
+    return List<ModerationProfile>.unmodifiable(_profiles.values);
+  }
+
+  @override
+  Future<void> setUserBanned({
+    required String userId,
+    required bool banned,
+  }) async {
+    final existing = _profiles[userId];
+    if (existing != null) {
+      _profiles[userId] = ModerationProfile(
+        id: existing.id,
+        nickname: existing.nickname,
+        role: existing.role,
+        isVerifiedAgu: existing.isVerifiedAgu,
+        isBanned: banned,
+        avatarColor: existing.avatarColor,
+      );
+    }
   }
 
   @override
@@ -514,20 +628,25 @@ class LocalForumRepository implements ForumRepository {
   Future<ForumMessage> updateMessageStatus({
     required String messageId,
     required String status,
+    String? statusNote,
   }) async {
     await _ensureLoaded();
     final msg = await _delegate.updateMessageStatus(
       messageId: messageId,
       status: status,
+      statusNote: statusNote,
     );
     await _persist();
     return msg;
   }
 
   @override
-  Future<ForumMessage> reportMessage(String messageId) async {
+  Future<ForumMessage> reportMessage(
+    String messageId, {
+    String reason = 'inappropriate',
+  }) async {
     await _ensureLoaded();
-    final msg = await _delegate.reportMessage(messageId);
+    final msg = await _delegate.reportMessage(messageId, reason: reason);
     await _persist();
     return msg;
   }
@@ -572,14 +691,43 @@ class LocalForumRepository implements ForumRepository {
   Future<ForumMessage> reportComment({
     required String messageId,
     required String commentId,
+    String reason = 'inappropriate',
   }) async {
     await _ensureLoaded();
     final msg = await _delegate.reportComment(
       messageId: messageId,
       commentId: commentId,
+      reason: reason,
     );
     await _persist();
     return msg;
+  }
+
+  @override
+  Future<List<ForumReport>> getReports() async {
+    await _ensureLoaded();
+    return _delegate.getReports();
+  }
+
+  @override
+  Future<void> dismissReport(String reportId) async {
+    await _ensureLoaded();
+    await _delegate.dismissReport(reportId);
+  }
+
+  @override
+  Future<List<ModerationProfile>> getProfiles() async {
+    await _ensureLoaded();
+    return _delegate.getProfiles();
+  }
+
+  @override
+  Future<void> setUserBanned({
+    required String userId,
+    required bool banned,
+  }) async {
+    await _ensureLoaded();
+    await _delegate.setUserBanned(userId: userId, banned: banned);
   }
 
   @override

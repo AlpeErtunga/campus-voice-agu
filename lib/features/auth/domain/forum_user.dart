@@ -3,12 +3,14 @@ class ForumUser {
   final String username;
   final bool isAdmin;
   final bool isVerifiedAgu;
+  final String avatarColor;
 
   const ForumUser({
     required this.id,
     required this.username,
     this.isAdmin = false,
     this.isVerifiedAgu = false,
+    this.avatarColor = '',
   });
 
   static const ForumUser signedOut = ForumUser(id: '', username: '');
