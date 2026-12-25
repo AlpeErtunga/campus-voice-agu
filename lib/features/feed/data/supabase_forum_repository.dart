@@ -268,6 +268,8 @@ class SupabaseForumRepository implements ForumRepository {
         authorId: authorId,
         author:
             (profilesById[authorId]?['nickname'] as String?) ?? 'u/anonim',
+        authorAvatar:
+            (profilesById[authorId]?['avatar_color'] as String?) ?? '',
         authorIsVerified: profilesById[authorId]?['is_verified_agu'] == true,
         text: (row['content'] as String?) ?? '',
         createdAt: _parseDate(row['created_at']),
@@ -316,7 +318,25 @@ class SupabaseForumRepository implements ForumRepository {
   // Posts
   // ---------------------------------------------------------------------------
 
-  Future<ForumAttachment> _uploadAttachment(
+  String? _extractStoragePath(String? publicUrl) {
+    if (publicUrl == null || publicUrl.isEmpty) return null;
+    const marker = '/storage/v1/object/public/$_attachmentsBucket/';
+    final idx = publicUrl.indexOf(marker);
+    if (idx == -1) return null;
+    return Uri.decodeComponent(publicUrl.substring(idx + marker.length));
+  }
+
+  Future<void> _removeStorageFileByUrl(String? publicUrl) async {
+    final path = _extractStoragePath(publicUrl);
+    if (path == null || path.isEmpty) return;
+    try {
+      await _client.storage.from(_attachmentsBucket).remove([path]);
+    } catch (_) {
+      // Never block deletion/rollback if the storage object was already removed.
+    }
+  }
+
+  Future<({ForumAttachment attachment, String objectPath})> _uploadAttachment(
     String uid,
     PendingAttachment attachment,
   ) async {
@@ -337,10 +357,13 @@ class SupabaseForumRepository implements ForumRepository {
     final publicUrl =
         _client.storage.from(_attachmentsBucket).getPublicUrl(objectPath);
 
-    return ForumAttachment(
-      url: publicUrl,
-      name: attachment.name,
-      type: attachment.type,
+    return (
+      attachment: ForumAttachment(
+        url: publicUrl,
+        name: attachment.name,
+        type: attachment.type,
+      ),
+      objectPath: objectPath,
     );
   }
 
@@ -356,26 +379,39 @@ class SupabaseForumRepository implements ForumRepository {
   }) async {
     final uid = await _requireVerifiedUid();
     ForumAttachment? uploaded;
+    String? uploadedPath;
     if (attachment != null) {
-      uploaded = await _uploadAttachment(uid, attachment);
+      final result = await _uploadAttachment(uid, attachment);
+      uploaded = result.attachment;
+      uploadedPath = result.objectPath;
     }
 
-    final row = await _client
-        .from('posts')
-        .insert({
-          'author_id': uid,
-          'category': category,
-          'title': title,
-          'content': content,
-          'status': PostStatuses.open,
-          if (uploaded != null) ...{
-            'attachment_url': uploaded.url,
-            'attachment_name': uploaded.name,
-            'attachment_type': uploaded.type,
-          },
-        })
-        .select(_postColumns)
-        .single();
+    final Map<String, dynamic> row;
+    try {
+      row = await _client
+          .from('posts')
+          .insert({
+            'author_id': uid,
+            'category': category,
+            'title': title,
+            'content': content,
+            'status': PostStatuses.open,
+            if (uploaded != null) ...{
+              'attachment_url': uploaded.url,
+              'attachment_name': uploaded.name,
+              'attachment_type': uploaded.type,
+            },
+          })
+          .select(_postColumns)
+          .single();
+    } catch (_) {
+      if (uploadedPath != null) {
+        try {
+          await _client.storage.from(_attachmentsBucket).remove([uploadedPath]);
+        } catch (_) {}
+      }
+      rethrow;
+    }
 
     final message = ForumMessage(
       id: '${row['id']}',
@@ -456,9 +492,19 @@ class SupabaseForumRepository implements ForumRepository {
 
   @override
   Future<void> deleteMessage(String messageId) async {
-    // comments, post_votes rows are removed via ON DELETE CASCADE.
+    String? attachmentUrl;
+    for (final m in _cache) {
+      if (m.id == messageId) {
+        attachmentUrl = m.attachment?.url;
+        break;
+      }
+    }
+
+    // comments and post_votes rows are removed via ON DELETE CASCADE.
     await _client.from('posts').delete().eq('id', messageId);
     _cache = _cache.where((m) => m.id != messageId).toList();
+
+    await _removeStorageFileByUrl(attachmentUrl);
   }
 
   // ---------------------------------------------------------------------------
@@ -626,7 +672,17 @@ class SupabaseForumRepository implements ForumRepository {
   /// Admin-only (enforced by RLS): deletes every post; comments & votes cascade.
   @override
   Future<void> clearAllData() async {
+    final paths = <String>[];
+    for (final m in _cache) {
+      final path = _extractStoragePath(m.attachment?.url);
+      if (path != null) paths.add(path);
+    }
     await _client.from('posts').delete().not('id', 'is', null);
     _cache = const [];
+    if (paths.isNotEmpty) {
+      try {
+        await _client.storage.from(_attachmentsBucket).remove(paths);
+      } catch (_) {}
+    }
   }
 }

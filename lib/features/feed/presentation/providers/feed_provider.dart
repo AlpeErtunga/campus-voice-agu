@@ -42,6 +42,7 @@ class FeedNotifier extends AsyncNotifier<List<ForumMessage>> {
   }
 
   void _checkCooldown() {
+    if (ref.read(currentUserProvider).isAdmin) return;
     final cooldown = ref.read(postCooldownProvider);
     if (cooldown <= Duration.zero || _lastSubmissionAt == null) return;
     final elapsed = DateTime.now().difference(_lastSubmissionAt!);

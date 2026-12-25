@@ -293,7 +293,8 @@ class _AddMessageSheetState extends ConsumerState<AddMessageSheet> {
                               ),
                             ),
                             validator: (value) {
-                              if (value == null || value.trim().isEmpty) {
+                              if ((value == null || value.trim().isEmpty) &&
+                                  _attachment == null) {
                                 return strings.contentValidation;
                               }
                               return null;

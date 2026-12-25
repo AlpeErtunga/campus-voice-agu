@@ -606,15 +606,17 @@ class _PostHeaderSection extends StatelessWidget {
               height: 1.25,
             ),
           ),
-          const SizedBox(height: 10),
-          Text(
-            message.content,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: isDark ? Colors.grey.shade300 : Colors.grey.shade800,
-              fontSize: 15,
-              height: 1.45,
+          if (message.content.trim().isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              message.content,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: isDark ? Colors.grey.shade300 : Colors.grey.shade800,
+                fontSize: 15,
+                height: 1.45,
+              ),
             ),
-          ),
+          ],
           if (message.attachment != null) ...[
             const SizedBox(height: 12),
             AttachmentPreview(

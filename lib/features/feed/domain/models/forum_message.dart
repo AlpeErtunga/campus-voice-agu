@@ -91,6 +91,7 @@ class ForumComment {
   final String id;
   final String authorId;
   final String author;
+  final String authorAvatar;
   final bool authorIsVerified;
   final String text;
   final DateTime createdAt;
@@ -104,6 +105,7 @@ class ForumComment {
     required this.id,
     this.authorId = '',
     required this.author,
+    this.authorAvatar = '',
     this.authorIsVerified = false,
     required this.text,
     required this.createdAt,
@@ -130,6 +132,7 @@ class ForumComment {
     String? id,
     String? authorId,
     String? author,
+    String? authorAvatar,
     bool? authorIsVerified,
     String? text,
     DateTime? createdAt,
@@ -143,6 +146,7 @@ class ForumComment {
       id: id ?? this.id,
       authorId: authorId ?? this.authorId,
       author: author ?? this.author,
+      authorAvatar: authorAvatar ?? this.authorAvatar,
       authorIsVerified: authorIsVerified ?? this.authorIsVerified,
       text: text ?? this.text,
       createdAt: createdAt ?? this.createdAt,
@@ -159,6 +163,7 @@ class ForumComment {
       'id': id,
       'authorId': authorId,
       'author': author,
+      'authorAvatar': authorAvatar,
       'authorIsVerified': authorIsVerified,
       'text': text,
       'createdAt': createdAt.toIso8601String(),
@@ -176,6 +181,7 @@ class ForumComment {
       id: json['id'] as String,
       authorId: json['authorId'] as String? ?? '',
       author: json['author'] as String,
+      authorAvatar: json['authorAvatar'] as String? ?? '',
       authorIsVerified: json['authorIsVerified'] as bool? ?? false,
       text: json['text'] as String,
       createdAt: DateTime.parse(json['createdAt'] as String),

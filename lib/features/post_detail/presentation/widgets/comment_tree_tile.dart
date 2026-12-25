@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/utils/color_utils.dart';
 import '../../../../core/widgets/forum_badges.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../feed/domain/models/forum_message.dart';
@@ -55,6 +56,8 @@ class CommentTreeTile extends ConsumerWidget {
     final canDelete = currentUser.isAdmin || isAuthor;
     final isCollapsed = collapsedIds.contains(comment.id);
     final indentColor = _lineColorForDepth(depth, isDark);
+    final avatarColor =
+        parseHexColor(comment.authorAvatar) ?? theme.colorScheme.primary;
 
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -79,7 +82,7 @@ class CommentTreeTile extends ConsumerWidget {
                       children: [
                         CircleAvatar(
                           radius: 11,
-                          backgroundColor: theme.colorScheme.primaryContainer,
+                          backgroundColor: avatarColor.withAlpha(40),
                           child: Text(
                             comment.author.isNotEmpty
                                 ? comment.author[0].toUpperCase()
@@ -87,7 +90,7 @@ class CommentTreeTile extends ConsumerWidget {
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
-                              color: theme.colorScheme.onPrimaryContainer,
+                              color: avatarColor,
                             ),
                           ),
                         ),

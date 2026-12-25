@@ -256,16 +256,18 @@ class MessageCard extends ConsumerWidget {
                   height: 1.25,
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                message.content,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: isDark ? Colors.grey.shade300 : Colors.grey.shade800,
-                  height: 1.4,
+              if (message.content.trim().isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  message.content,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: isDark ? Colors.grey.shade300 : Colors.grey.shade800,
+                    height: 1.4,
+                  ),
+                  maxLines: 5,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                maxLines: 5,
-                overflow: TextOverflow.ellipsis,
-              ),
+              ],
               if (message.attachment != null) ...[
                 const SizedBox(height: 10),
                 AttachmentPreview(

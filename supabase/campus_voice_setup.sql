@@ -76,6 +76,9 @@ create table if not exists public.reports (
   created_at timestamptz not null default now()
 );
 
+create unique index if not exists idx_reports_unique_user_target
+  on public.reports (reporter_id, target_type, target_id);
+
 -- 2. HELPER FUNCTIONS (SECURITY DEFINER, NO RLS RECURSION)
 create or replace function public.is_admin()
 returns boolean
@@ -179,6 +182,33 @@ drop trigger if exists enforce_post_rate_limit on public.posts;
 create trigger enforce_post_rate_limit
 before insert on public.posts
 for each row execute function public.check_post_rate_limit();
+
+create or replace function public.check_comment_rate_limit()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if public.is_admin() then
+    return new;
+  end if;
+
+  if exists (
+    select 1 from public.comments
+    where author_id = new.author_id
+      and created_at > now() - interval '10 seconds'
+  ) then
+    raise exception 'Çok hızlı yorum paylaşıyorsunuz. Lütfen 10 saniye bekleyin.';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists enforce_comment_rate_limit on public.comments;
+create trigger enforce_comment_rate_limit
+before insert on public.comments
+for each row execute function public.check_comment_rate_limit();
 
 -- 4. GRANTS (FIXES 42501 PERMISSION DENIED FOR TABLE PROFILES / POSTS / ETC.)
 grant usage on schema public to anon, authenticated;
