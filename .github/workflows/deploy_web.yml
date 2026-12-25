@@ -37,6 +37,14 @@ jobs:
       - name: Build Flutter Web
         run: flutter build web --release --base-href "/campus-voice-agu/"
 
+      - name: Bust browser cache for web bundle
+        run: |
+          SHA="${GITHUB_SHA::8}"
+          sed -i "s|flutter_bootstrap\.js|flutter_bootstrap.js?v=${SHA}|g" build/web/index.html
+          if [ -f build/web/flutter_bootstrap.js ]; then
+            sed -i "s|main\.dart\.js|main.dart.js?v=${SHA}|g" build/web/flutter_bootstrap.js
+          fi
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
