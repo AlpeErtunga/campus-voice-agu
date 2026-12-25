@@ -192,11 +192,51 @@ class FeedNotifier extends AsyncNotifier<List<ForumMessage>> {
     required String messageId,
     required String commentId,
   }) async {
-    final updated = await _repository.toggleCommentLike(
-      messageId: messageId,
-      commentId: commentId,
-    );
-    _replaceMessage(updated);
+    _requireVerifiedAgu();
+    final previous = state.valueOrNull;
+    if (previous != null) {
+      // Optimistic UI update
+      state = AsyncData(
+        previous.map((m) {
+          if (m.id != messageId) return m;
+          return m.copyWith(
+            comments: _toggleCommentLikeOptimistic(m.comments, commentId),
+          );
+        }).toList(),
+      );
+    }
+
+    try {
+      final updated = await _repository.toggleCommentLike(
+        messageId: messageId,
+        commentId: commentId,
+      );
+      _replaceMessage(updated);
+    } catch (_) {
+      if (previous != null) {
+        state = AsyncData(previous);
+      }
+      rethrow;
+    }
+  }
+
+  List<ForumComment> _toggleCommentLikeOptimistic(
+    List<ForumComment> comments,
+    String commentId,
+  ) {
+    return comments.map((c) {
+      if (c.id == commentId) {
+        final nextLiked = !c.isLiked;
+        return c.copyWith(
+          isLiked: nextLiked,
+          likes: (c.likes + (nextLiked ? 1 : -1)).clamp(0, 1 << 30),
+        );
+      }
+      if (c.replies.isEmpty) return c;
+      return c.copyWith(
+        replies: _toggleCommentLikeOptimistic(c.replies, commentId),
+      );
+    }).toList();
   }
 
   Future<void> reportComment({

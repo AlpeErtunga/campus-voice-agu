@@ -6,6 +6,7 @@ import '../../../auth/presentation/screens/login_screen.dart';
 import '../../../post_detail/presentation/screens/post_detail_screen.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../../settings/presentation/screens/settings_screen.dart';
+import '../../data/forum_repository.dart';
 import '../../domain/models/forum_message.dart';
 import '../providers/feed_provider.dart';
 import '../widgets/add_message_sheet.dart';
@@ -42,6 +43,38 @@ class ForumHomeScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _runFeedAction(
+    BuildContext context,
+    WidgetRef ref,
+    Future<void> Function() action, {
+    String? successMessage,
+  }) async {
+    final strings = ref.read(stringsProvider);
+    try {
+      await action();
+      if (successMessage != null && context.mounted) {
+        _showSnackBar(
+          context,
+          SnackBar(
+            content: Text(successMessage),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } on VerificationRequiredException {
+      if (context.mounted) {
+        _showVerifyRequired(context, ref);
+      }
+    } catch (e) {
+      if (context.mounted) {
+        _showSnackBar(
+          context,
+          SnackBar(content: Text(strings.operationFailed('$e'))),
+        );
+      }
+    }
   }
 
   void _openAddMessagePanel(BuildContext context, WidgetRef ref) {
@@ -128,6 +161,7 @@ class ForumHomeScreen extends ConsumerWidget {
   }
 
   void _openPostDetail(BuildContext context, String messageId) {
+    ScaffoldMessenger.of(context).clearSnackBars();
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => PostDetailScreen(messageId: messageId),
@@ -307,48 +341,60 @@ class ForumHomeScreen extends ConsumerWidget {
                               showVerifyWarning();
                               return;
                             }
-                            ref
-                                .read(feedProvider.notifier)
-                                .voteMessage(messageId: message.id, vote: 1);
+                            _runFeedAction(
+                              context,
+                              ref,
+                              () => ref
+                                  .read(feedProvider.notifier)
+                                  .voteMessage(messageId: message.id, vote: 1),
+                            );
                           },
                           onDownvote: () {
                             if (!isVerified) {
                               showVerifyWarning();
                               return;
                             }
-                            ref
-                                .read(feedProvider.notifier)
-                                .voteMessage(messageId: message.id, vote: -1);
+                            _runFeedAction(
+                              context,
+                              ref,
+                              () => ref
+                                  .read(feedProvider.notifier)
+                                  .voteMessage(messageId: message.id, vote: -1),
+                            );
                           },
                           onCommentTap: () =>
                               _openPostDetail(context, message.id),
-                          onDeleteTap: () => ref
-                              .read(feedProvider.notifier)
-                              .deleteMessage(message.id),
-                          onReportTap: () async {
+                          onDeleteTap: () => _runFeedAction(
+                            context,
+                            ref,
+                            () => ref
+                                .read(feedProvider.notifier)
+                                .deleteMessage(message.id),
+                          ),
+                          onReportTap: () {
                             if (!isVerified) {
                               showVerifyWarning();
                               return;
                             }
-                            await ref
-                                .read(feedProvider.notifier)
-                                .reportMessage(message.id);
-                            if (context.mounted) {
-                              _showSnackBar(
-                                context,
-                                SnackBar(
-                                  content: Text(strings.reportSubmitted),
-                                  duration: const Duration(seconds: 2),
-                                ),
-                              );
-                            }
+                            _runFeedAction(
+                              context,
+                              ref,
+                              () => ref
+                                  .read(feedProvider.notifier)
+                                  .reportMessage(message.id),
+                              successMessage: strings.reportSubmitted,
+                            );
                           },
-                          onStatusChanged: (status) => ref
-                              .read(feedProvider.notifier)
-                              .updateMessageStatus(
-                                messageId: message.id,
-                                status: status,
-                              ),
+                          onStatusChanged: (status) => _runFeedAction(
+                            context,
+                            ref,
+                            () => ref
+                                .read(feedProvider.notifier)
+                                .updateMessageStatus(
+                                  messageId: message.id,
+                                  status: status,
+                                ),
+                          ),
                         );
                       },
                     ),

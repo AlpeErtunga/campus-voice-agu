@@ -9,6 +9,7 @@ import 'package:untitled/features/feed/data/forum_repository.dart';
 import 'package:untitled/features/feed/domain/models/forum_message.dart';
 import 'package:untitled/features/feed/presentation/providers/feed_provider.dart';
 import 'package:untitled/features/feed/presentation/widgets/add_message_sheet.dart';
+import 'package:untitled/features/post_detail/presentation/widgets/comment_tree_tile.dart';
 import 'package:untitled/main.dart';
 
 void main() {
@@ -223,7 +224,17 @@ void main() {
       expect(find.text('u/bob'), findsOneWidget);
       expect(find.text('Open'), findsOneWidget);
 
-      // Log out -> guest can read Campus Post immediately, but cannot vote
+      // Bob adds a comment so we can test guest vs verified comment liking
+      await tester.tap(find.text('Campus Post'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Bob comment');
+      await tester.tap(find.byTooltip('Send Comment'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bob comment'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Log out -> guest can read Campus Post & comment, but cannot vote or like comments
       await logOutViaSettings(tester);
       expect(find.text('Campus Post'), findsOneWidget);
       await tester.tap(find.byTooltip('Upvote (+1)'));
@@ -232,6 +243,22 @@ void main() {
         find.text('Sign in with your @agu.edu.tr email to post, comment, or vote.'),
         findsOneWidget,
       );
+
+      await tester.tap(find.text('Campus Post'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CommentTreeTile),
+          matching: find.byIcon(Icons.arrow_upward_outlined),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Sign in with your @agu.edu.tr email to post, comment, or vote.'),
+        findsOneWidget,
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
       // Sign up as Alice -> can upvote and report
       await signUpViaAppBar(

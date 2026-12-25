@@ -47,7 +47,17 @@ create table if not exists public.comments (
   parent_comment_id uuid references public.comments(id) on delete cascade,
   author_id uuid references public.profiles(id) on delete cascade not null,
   content text not null,
+  likes int not null default 0,
   created_at timestamptz not null default now()
+);
+
+alter table public.comments
+  add column if not exists likes int not null default 0;
+
+create table if not exists public.comment_votes (
+  user_id uuid references public.profiles(id) on delete cascade not null,
+  comment_id uuid references public.comments(id) on delete cascade not null,
+  primary key (user_id, comment_id)
 );
 
 create table if not exists public.post_votes (
@@ -121,6 +131,27 @@ create trigger on_vote_changed
 after insert or update or delete on public.post_votes
 for each row execute function public.update_post_score();
 
+create or replace function public.update_comment_likes()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if (tg_op = 'INSERT') then
+    update public.comments set likes = likes + 1 where id = new.comment_id;
+  elsif (tg_op = 'DELETE') then
+    update public.comments set likes = greatest(0, likes - 1) where id = old.comment_id;
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists on_comment_vote_changed on public.comment_votes;
+create trigger on_comment_vote_changed
+after insert or delete on public.comment_votes
+for each row execute function public.update_comment_likes();
+
 create or replace function public.check_post_rate_limit()
 returns trigger
 language plpgsql
@@ -165,6 +196,7 @@ alter default privileges in schema public
 alter table public.profiles enable row level security;
 alter table public.posts enable row level security;
 alter table public.comments enable row level security;
+alter table public.comment_votes enable row level security;
 alter table public.post_votes enable row level security;
 alter table public.reports enable row level security;
 
@@ -242,6 +274,17 @@ create policy "Owner or admin delete comment" on public.comments
   for delete
   using (auth.uid() = author_id or public.is_admin());
 
+-- COMMENT VOTES (Everyone can read; only verified active AGÜ users can like)
+drop policy if exists "Public read comment votes" on public.comment_votes;
+create policy "Public read comment votes" on public.comment_votes
+  for select using (true);
+
+drop policy if exists "Verified AGU users like comments" on public.comment_votes;
+create policy "Verified AGU users like comments" on public.comment_votes
+  for all
+  using (auth.uid() = user_id and public.is_verified_active_user())
+  with check (auth.uid() = user_id and public.is_verified_active_user());
+
 -- POST VOTES (Everyone can read; only verified active AGÜ users can vote)
 drop policy if exists "Public read votes" on public.post_votes;
 create policy "Public read votes" on public.post_votes
@@ -285,6 +328,12 @@ end $$;
 do $$
 begin
   alter publication supabase_realtime add table public.post_votes;
+exception when duplicate_object then null;
+end $$;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.comment_votes;
 exception when duplicate_object then null;
 end $$;
 

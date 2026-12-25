@@ -24,13 +24,9 @@ class SupabaseForumRepository implements ForumRepository {
       'id, author_id, category, title, content, status, score, created_at, '
       'attachment_url, attachment_name, attachment_type';
   static const String _commentColumns =
-      'id, post_id, parent_comment_id, author_id, content, created_at';
+      'id, post_id, parent_comment_id, author_id, content, likes, created_at';
 
   List<ForumMessage> _cache = const [];
-
-  /// Comment likes have no table in the schema, so they are kept for the
-  /// current app session only.
-  final Set<String> _sessionLikedComments = {};
 
   RealtimeChannel? _channel;
   late final StreamController<void> _changesController =
@@ -94,6 +90,12 @@ class SupabaseForumRepository implements ForumRepository {
           table: 'post_votes',
           callback: emit,
         )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'comment_votes',
+          callback: emit,
+        )
         .subscribe();
   }
 
@@ -123,6 +125,7 @@ class SupabaseForumRepository implements ForumRepository {
 
     var comments = <Map<String, dynamic>>[];
     final votesByPost = <String, int>{};
+    final likedCommentIds = <String>{};
     final reportedPosts = <String>{};
     final reportedComments = <String>{};
 
@@ -142,6 +145,20 @@ class SupabaseForumRepository implements ForumRepository {
             .eq('user_id', uid);
         for (final v in votes) {
           votesByPost['${v['post_id']}'] = (v['vote_type'] as num).toInt();
+        }
+
+        if (comments.isNotEmpty) {
+          try {
+            final commentVotes = await _client
+                .from('comment_votes')
+                .select('comment_id')
+                .eq('user_id', uid);
+            for (final cv in commentVotes) {
+              likedCommentIds.add('${cv['comment_id']}');
+            }
+          } catch (_) {
+            // Gracefully handle if comment_votes table hasn't been migrated yet.
+          }
         }
 
         try {
@@ -217,6 +234,7 @@ class SupabaseForumRepository implements ForumRepository {
         comments: _buildCommentTree(
           commentsByPost[id] ?? const [],
           profilesById,
+          likedCommentIds,
           reportedComments,
         ),
       );
@@ -229,6 +247,7 @@ class SupabaseForumRepository implements ForumRepository {
   List<ForumComment> _buildCommentTree(
     List<Map<String, dynamic>> rows,
     Map<String, Map<String, dynamic>> profilesById,
+    Set<String> likedCommentIds,
     Set<String> reportedComments,
   ) {
     final childrenByParent = <String?, List<Map<String, dynamic>>>{};
@@ -242,7 +261,7 @@ class SupabaseForumRepository implements ForumRepository {
     ForumComment build(Map<String, dynamic> row) {
       final id = '${row['id']}';
       final authorId = '${row['author_id']}';
-      final liked = _sessionLikedComments.contains(id);
+      final liked = likedCommentIds.contains(id);
       final parent = row['parent_comment_id'];
       return ForumComment(
         id: id,
@@ -253,7 +272,7 @@ class SupabaseForumRepository implements ForumRepository {
         text: (row['content'] as String?) ?? '',
         createdAt: _parseDate(row['created_at']),
         parentId: parent == null ? null : '$parent',
-        likes: liked ? 1 : 0,
+        likes: (row['likes'] as num?)?.toInt() ?? 0,
         isLiked: liked,
         isReported: reportedComments.contains(id),
         replies: (childrenByParent[id] ?? const []).map(build).toList(),
@@ -470,16 +489,30 @@ class SupabaseForumRepository implements ForumRepository {
     required String messageId,
     required String commentId,
   }) async {
-    if (!_sessionLikedComments.remove(commentId)) {
-      _sessionLikedComments.add(commentId);
-    }
+    final uid = await _requireVerifiedUid();
     final current = await _cachedOrFetch(messageId);
-    final liked = _sessionLikedComments.contains(commentId);
+    final target = _findComment(current.comments, commentId);
+    final nextLiked = !(target?.isLiked ?? false);
+
+    if (nextLiked) {
+      await _client.from('comment_votes').upsert(
+        {'user_id': uid, 'comment_id': commentId},
+        onConflict: 'user_id,comment_id',
+      );
+    } else {
+      await _client
+          .from('comment_votes')
+          .delete()
+          .eq('user_id', uid)
+          .eq('comment_id', commentId);
+    }
+
+    // comments.likes is recomputed by a DB trigger; mirror locally until Realtime arrives.
     final updated = current.copyWith(
       comments: _mapComment(current.comments, commentId, (c) {
         return c.copyWith(
-          isLiked: liked,
-          likes: (c.likes + (liked ? 1 : -1)).clamp(0, 1 << 30),
+          isLiked: nextLiked,
+          likes: (c.likes + (nextLiked ? 1 : -1)).clamp(0, 1 << 30),
         );
       }),
     );
@@ -516,29 +549,19 @@ class SupabaseForumRepository implements ForumRepository {
     required String messageId,
     required String commentId,
   }) async {
-    final current = await _cachedOrFetch(messageId);
-    final ids = _collectSubtreeIds(current.comments, commentId);
-    if (ids.isEmpty) ids.add(commentId);
-    await _client.from('comments').delete().inFilter('id', ids);
+    // Child replies are removed automatically via ON DELETE CASCADE so a regular
+    // user deleting their own comment doesn't trip RLS on other users' replies.
+    await _client.from('comments').delete().eq('id', commentId);
     return _refetch(messageId);
   }
 
-  List<String> _collectSubtreeIds(List<ForumComment> comments, String id) {
+  ForumComment? _findComment(List<ForumComment> comments, String id) {
     for (final c in comments) {
-      if (c.id == id) {
-        final ids = <String>[];
-        void walk(ForumComment node) {
-          ids.add(node.id);
-          node.replies.forEach(walk);
-        }
-
-        walk(c);
-        return ids;
-      }
-      final nested = _collectSubtreeIds(c.replies, id);
-      if (nested.isNotEmpty) return nested;
+      if (c.id == id) return c;
+      final nested = _findComment(c.replies, id);
+      if (nested != null) return nested;
     }
-    return <String>[];
+    return null;
   }
 
   List<ForumComment> _mapComment(
