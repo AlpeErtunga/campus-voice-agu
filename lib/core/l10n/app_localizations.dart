@@ -179,6 +179,13 @@ class AppStrings {
       isTr ? 'Lütfen mesajınızı yazın' : 'Please write your message';
   String get cancel => isTr ? 'İptal' : 'Cancel';
   String get postMessage => isTr ? 'Gönderiyi Paylaş' : 'Post Message';
+  String get addPhoto => isTr ? 'Fotoğraf Ekle' : 'Add Photo';
+  String get addDocument => isTr ? 'Belge Ekle' : 'Add Document';
+  String get removeAttachmentTooltip => isTr ? 'Eki Kaldır' : 'Remove Attachment';
+  String get openDocument => isTr ? 'Belgeyi Aç / İndir' : 'Open / Download Document';
+  String get fileTooLarge => isTr
+      ? 'Dosya boyutu en fazla 10 MB olabilir.'
+      : 'File size must be 10 MB or smaller.';
 
   // Community Guidelines & Reporting
   String get guidelinesBanner => isTr

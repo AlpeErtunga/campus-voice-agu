@@ -65,6 +65,7 @@ class ForumHomeScreen extends ConsumerWidget {
             required String category,
             required String title,
             required String content,
+            PendingAttachment? attachment,
           }) async {
             try {
               await ref.read(feedProvider.notifier).addMessage(
@@ -74,6 +75,7 @@ class ForumHomeScreen extends ConsumerWidget {
                     category: category,
                     title: title,
                     content: content,
+                    attachment: attachment,
                   );
               if (context.mounted) {
                 _showSnackBar(

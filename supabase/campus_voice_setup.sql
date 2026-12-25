@@ -30,8 +30,16 @@ create table if not exists public.posts (
   content text not null,
   status text not null default 'Açık' check (status in ('Açık', 'İnceleniyor', 'Çözüldü')),
   score int not null default 0,
+  attachment_url text,
+  attachment_name text,
+  attachment_type text check (attachment_type in ('image', 'document')),
   created_at timestamptz not null default now()
 );
+
+alter table public.posts
+  add column if not exists attachment_url text,
+  add column if not exists attachment_name text,
+  add column if not exists attachment_type text check (attachment_type in ('image', 'document'));
 
 create table if not exists public.comments (
   id uuid default gen_random_uuid() primary key,
@@ -280,5 +288,39 @@ begin
 exception when duplicate_object then null;
 end $$;
 
--- 7. RELOAD POSTGREST SCHEMA CACHE
+-- 7. STORAGE BUCKET FOR POST PHOTOS & DOCUMENTS
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('post-attachments', 'post-attachments', true, 10485760)
+on conflict (id) do update
+  set public = true,
+      file_size_limit = 10485760;
+
+drop policy if exists "Public read post-attachments" on storage.objects;
+create policy "Public read post-attachments" on storage.objects
+  for select
+  using (bucket_id = 'post-attachments');
+
+drop policy if exists "Verified AGU upload post-attachments" on storage.objects;
+create policy "Verified AGU upload post-attachments" on storage.objects
+  for insert
+  to authenticated
+  with check (
+    bucket_id = 'post-attachments'
+    and (storage.foldername(name))[1] = auth.uid()::text
+    and public.is_verified_active_user()
+  );
+
+drop policy if exists "Owner or admin delete post-attachments" on storage.objects;
+create policy "Owner or admin delete post-attachments" on storage.objects
+  for delete
+  to authenticated
+  using (
+    bucket_id = 'post-attachments'
+    and (
+      (storage.foldername(name))[1] = auth.uid()::text
+      or public.is_admin()
+    )
+  );
+
+-- 8. RELOAD POSTGREST SCHEMA CACHE
 notify pgrst, 'reload schema';

@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,10 +29,18 @@ void main() {
         category: 'Kütüphane',
         title: 'First Post',
         content: 'Hello world',
+        attachment: PendingAttachment(
+          bytes: Uint8List.fromList([1, 2, 3, 4]),
+          name: 'schedule.pdf',
+          type: AttachmentTypes.document,
+          mimeType: 'application/pdf',
+        ),
       );
       expect(created.category, 'Kütüphane');
       expect(created.status, PostStatuses.open);
       expect(created.authorIsVerified, isTrue);
+      expect(created.attachment?.name, 'schedule.pdf');
+      expect(created.attachment?.type, AttachmentTypes.document);
       expect(created.score, 0);
       expect(created.userVote, 0);
 
@@ -86,6 +95,7 @@ void main() {
       expect(reloaded.first.status, PostStatuses.inReview);
       expect(reloaded.first.isReported, isTrue);
       expect(reloaded.first.authorIsVerified, isTrue);
+      expect(reloaded.first.attachment?.name, 'schedule.pdf');
       expect(reloaded.first.totalCommentCount, 2);
     });
   });
@@ -188,9 +198,12 @@ void main() {
         email: 'bob@ogr.agu.edu.tr',
       );
 
-      // Bob creates a post in Library (Kütüphane)
+      // Bob creates a post in Library (Kütüphane) and sees Add Photo / Add Document buttons
       await tester.tap(find.byTooltip('Add Message'));
       await tester.pumpAndSettle();
+
+      expect(find.text('Add Photo'), findsOneWidget);
+      expect(find.text('Add Document'), findsOneWidget);
 
       await tester.tap(
         find.descendant(

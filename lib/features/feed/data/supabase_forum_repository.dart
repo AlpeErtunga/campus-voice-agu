@@ -19,8 +19,10 @@ class SupabaseForumRepository implements ForumRepository {
   final SupabaseClient? _clientOverride;
   SupabaseClient get _client => _clientOverride ?? Supabase.instance.client;
 
+  static const String _attachmentsBucket = 'post-attachments';
   static const String _postColumns =
-      'id, author_id, category, title, content, status, score, created_at';
+      'id, author_id, category, title, content, status, score, created_at, '
+      'attachment_url, attachment_name, attachment_type';
   static const String _commentColumns =
       'id, post_id, parent_comment_id, author_id, content, created_at';
 
@@ -187,6 +189,15 @@ class SupabaseForumRepository implements ForumRepository {
       final id = '${row['id']}';
       final authorId = '${row['author_id']}';
       final profile = profilesById[authorId];
+      final attachmentUrl = row['attachment_url'] as String?;
+      final attachment = (attachmentUrl != null && attachmentUrl.isNotEmpty)
+          ? ForumAttachment(
+              url: attachmentUrl,
+              name: (row['attachment_name'] as String?) ?? 'attachment',
+              type: (row['attachment_type'] as String?) ??
+                  AttachmentTypes.document,
+            )
+          : null;
       return ForumMessage(
         id: id,
         authorId: authorId,
@@ -202,6 +213,7 @@ class SupabaseForumRepository implements ForumRepository {
         score: (row['score'] as num?)?.toInt() ?? 0,
         userVote: votesByPost[id] ?? 0,
         isReported: reportedPosts.contains(id),
+        attachment: attachment,
         comments: _buildCommentTree(
           commentsByPost[id] ?? const [],
           profilesById,
@@ -285,6 +297,34 @@ class SupabaseForumRepository implements ForumRepository {
   // Posts
   // ---------------------------------------------------------------------------
 
+  Future<ForumAttachment> _uploadAttachment(
+    String uid,
+    PendingAttachment attachment,
+  ) async {
+    final safeName =
+        attachment.name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    final objectPath =
+        '$uid/${DateTime.now().millisecondsSinceEpoch}_$safeName';
+
+    await _client.storage.from(_attachmentsBucket).uploadBinary(
+          objectPath,
+          attachment.bytes,
+          fileOptions: FileOptions(
+            contentType: attachment.mimeType,
+            upsert: false,
+          ),
+        );
+
+    final publicUrl =
+        _client.storage.from(_attachmentsBucket).getPublicUrl(objectPath);
+
+    return ForumAttachment(
+      url: publicUrl,
+      name: attachment.name,
+      type: attachment.type,
+    );
+  }
+
   @override
   Future<ForumMessage> addMessage({
     required String author,
@@ -293,8 +333,14 @@ class SupabaseForumRepository implements ForumRepository {
     required String category,
     required String title,
     required String content,
+    PendingAttachment? attachment,
   }) async {
     final uid = await _requireVerifiedUid();
+    ForumAttachment? uploaded;
+    if (attachment != null) {
+      uploaded = await _uploadAttachment(uid, attachment);
+    }
+
     final row = await _client
         .from('posts')
         .insert({
@@ -303,6 +349,11 @@ class SupabaseForumRepository implements ForumRepository {
           'title': title,
           'content': content,
           'status': PostStatuses.open,
+          if (uploaded != null) ...{
+            'attachment_url': uploaded.url,
+            'attachment_name': uploaded.name,
+            'attachment_type': uploaded.type,
+          },
         })
         .select(_postColumns)
         .single();
@@ -320,6 +371,7 @@ class SupabaseForumRepository implements ForumRepository {
       content: (row['content'] as String?) ?? content,
       createdAt: _parseDate(row['created_at']),
       score: (row['score'] as num?)?.toInt() ?? 0,
+      attachment: uploaded,
     );
     _cache = [message, ..._cache];
     return message;

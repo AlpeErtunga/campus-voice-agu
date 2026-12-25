@@ -22,6 +22,7 @@ abstract class ForumRepository {
     required String category,
     required String title,
     required String content,
+    PendingAttachment? attachment,
   });
 
   Future<ForumMessage> voteMessage({
@@ -181,7 +182,19 @@ class MockForumRepository implements ForumRepository {
     required String category,
     required String title,
     required String content,
+    PendingAttachment? attachment,
   }) async {
+    ForumAttachment? storedAttachment;
+    if (attachment != null) {
+      final dataUri =
+          'data:${attachment.mimeType};base64,${base64Encode(attachment.bytes)}';
+      storedAttachment = ForumAttachment(
+        url: dataUri,
+        name: attachment.name,
+        type: attachment.type,
+      );
+    }
+
     final newMessage = ForumMessage(
       id: _nextId('msg'),
       authorId: authorId,
@@ -194,6 +207,7 @@ class MockForumRepository implements ForumRepository {
       title: title,
       content: content,
       createdAt: DateTime.now(),
+      attachment: storedAttachment,
     );
     _messages.insert(0, newMessage);
     return newMessage;
@@ -469,6 +483,7 @@ class LocalForumRepository implements ForumRepository {
     required String category,
     required String title,
     required String content,
+    PendingAttachment? attachment,
   }) async {
     await _ensureLoaded();
     final msg = await _delegate.addMessage(
@@ -478,6 +493,7 @@ class LocalForumRepository implements ForumRepository {
       category: category,
       title: title,
       content: content,
+      attachment: attachment,
     );
     await _persist();
     return msg;

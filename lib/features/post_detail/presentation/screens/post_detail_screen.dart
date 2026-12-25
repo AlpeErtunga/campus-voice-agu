@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/utils/color_utils.dart';
+import '../../../../core/widgets/attachment_preview.dart';
 import '../../../../core/widgets/forum_badges.dart';
 import '../../../../core/widgets/responsive_body.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
@@ -302,6 +303,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                     reportedLabel: strings.reportedBadge,
                     verifiedShort: strings.verifiedAguShort,
                     verifiedTooltip: strings.verifiedAguBadge,
+                    openDocumentLabel: strings.openDocument,
                     upvoteTooltip: strings.upvoteTooltip,
                     downvoteTooltip: strings.downvoteTooltip,
                     onUpvote: () {
@@ -447,6 +449,7 @@ class _PostHeaderSection extends StatelessWidget {
   final String reportedLabel;
   final String verifiedShort;
   final String verifiedTooltip;
+  final String openDocumentLabel;
   final String upvoteTooltip;
   final String downvoteTooltip;
   final VoidCallback onUpvote;
@@ -460,6 +463,7 @@ class _PostHeaderSection extends StatelessWidget {
     required this.reportedLabel,
     required this.verifiedShort,
     required this.verifiedTooltip,
+    required this.openDocumentLabel,
     required this.upvoteTooltip,
     required this.downvoteTooltip,
     required this.onUpvote,
@@ -589,6 +593,14 @@ class _PostHeaderSection extends StatelessWidget {
               height: 1.45,
             ),
           ),
+          if (message.attachment != null) ...[
+            const SizedBox(height: 12),
+            AttachmentPreview(
+              attachment: message.attachment!,
+              maxImageHeight: 360,
+              openDocumentLabel: openDocumentLabel,
+            ),
+          ],
           const SizedBox(height: 14),
           Row(
             children: [

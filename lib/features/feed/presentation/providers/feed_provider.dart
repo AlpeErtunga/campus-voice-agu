@@ -96,6 +96,7 @@ class FeedNotifier extends AsyncNotifier<List<ForumMessage>> {
     required String category,
     required String title,
     required String content,
+    PendingAttachment? attachment,
   }) async {
     _requireVerifiedAgu();
     _checkCooldown();
@@ -106,6 +107,7 @@ class FeedNotifier extends AsyncNotifier<List<ForumMessage>> {
       category: category,
       title: title,
       content: content,
+      attachment: attachment,
     );
     _markSubmitted();
     final current = state.valueOrNull ?? [];

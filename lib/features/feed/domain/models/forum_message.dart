@@ -1,4 +1,59 @@
+import 'dart:typed_data';
 import '../../../../core/utils/time_formatter.dart';
+
+class AttachmentTypes {
+  static const String image = 'image';
+  static const String document = 'document';
+}
+
+/// An unsent file picked from the device, ready to be uploaded or stored.
+class PendingAttachment {
+  final Uint8List bytes;
+  final String name;
+  final String type; // 'image' or 'document'
+  final String mimeType;
+
+  const PendingAttachment({
+    required this.bytes,
+    required this.name,
+    required this.type,
+    required this.mimeType,
+  });
+
+  bool get isImage => type == AttachmentTypes.image;
+  int get sizeBytes => bytes.length;
+}
+
+/// A persisted photo or document attached to a post.
+class ForumAttachment {
+  final String url;
+  final String name;
+  final String type; // 'image' or 'document'
+
+  const ForumAttachment({
+    required this.url,
+    required this.name,
+    required this.type,
+  });
+
+  bool get isImage => type == AttachmentTypes.image;
+
+  Map<String, dynamic> toJson() {
+    return {
+      'url': url,
+      'name': name,
+      'type': type,
+    };
+  }
+
+  factory ForumAttachment.fromJson(Map<String, dynamic> json) {
+    return ForumAttachment(
+      url: json['url'] as String,
+      name: json['name'] as String? ?? 'attachment',
+      type: json['type'] as String? ?? AttachmentTypes.document,
+    );
+  }
+}
 
 class ForumCategories {
   static const String all = 'Tümü';
@@ -150,6 +205,7 @@ class ForumMessage {
   final int score;
   final int userVote; // -1, 0, or 1
   final bool isReported;
+  final ForumAttachment? attachment;
   final List<ForumComment> comments;
 
   const ForumMessage({
@@ -167,6 +223,7 @@ class ForumMessage {
     this.score = 0,
     this.userVote = 0,
     this.isReported = false,
+    this.attachment,
     this.comments = const [],
   });
 
@@ -195,6 +252,7 @@ class ForumMessage {
     int? score,
     int? userVote,
     bool? isReported,
+    ForumAttachment? attachment,
     List<ForumComment>? comments,
   }) {
     return ForumMessage(
@@ -212,6 +270,7 @@ class ForumMessage {
       score: score ?? this.score,
       userVote: userVote ?? this.userVote,
       isReported: isReported ?? this.isReported,
+      attachment: attachment ?? this.attachment,
       comments: comments ?? this.comments,
     );
   }
@@ -232,12 +291,14 @@ class ForumMessage {
       'score': score,
       'userVote': userVote,
       'isReported': isReported,
+      'attachment': attachment?.toJson(),
       'comments': comments.map((c) => c.toJson()).toList(),
     };
   }
 
   factory ForumMessage.fromJson(Map<String, dynamic> json) {
     final rawComments = json['comments'] as List<dynamic>? ?? const [];
+    final rawAttachment = json['attachment'] as Map<String, dynamic>?;
     final legacyLikes = json['likes'] as int?;
     final legacyLiked = json['isLiked'] as bool?;
     return ForumMessage(
@@ -255,6 +316,8 @@ class ForumMessage {
       score: json['score'] as int? ?? legacyLikes ?? 0,
       userVote: json['userVote'] as int? ?? ((legacyLiked ?? false) ? 1 : 0),
       isReported: json['isReported'] as bool? ?? false,
+      attachment:
+          rawAttachment == null ? null : ForumAttachment.fromJson(rawAttachment),
       comments: rawComments
           .map((e) => ForumComment.fromJson(e as Map<String, dynamic>))
           .toList(),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/utils/color_utils.dart';
+import '../../../../core/widgets/attachment_preview.dart';
 import '../../../../core/widgets/forum_badges.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
@@ -265,6 +266,14 @@ class MessageCard extends ConsumerWidget {
                 maxLines: 5,
                 overflow: TextOverflow.ellipsis,
               ),
+              if (message.attachment != null) ...[
+                const SizedBox(height: 10),
+                AttachmentPreview(
+                  attachment: message.attachment!,
+                  maxImageHeight: 220,
+                  openDocumentLabel: strings.openDocument,
+                ),
+              ],
               const SizedBox(height: 12),
               Row(
                 children: [
