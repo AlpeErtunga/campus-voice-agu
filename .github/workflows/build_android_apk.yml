@@ -38,6 +38,13 @@ jobs:
       - name: Run widget and unit tests
         run: flutter test
 
+      - name: Install Android SDK CMake 3.22.1
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "cmake;3.22.1"
+
       - name: Build Android Release APK
         run: flutter build apk --release
 
