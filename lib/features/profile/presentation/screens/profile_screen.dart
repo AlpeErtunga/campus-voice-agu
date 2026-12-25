@@ -110,7 +110,8 @@ class ProfileScreen extends ConsumerWidget {
     final commentKarma =
         myComments.fold<int>(0, (sum, entry) => sum + entry.comment.likes);
     final totalKarma = postKarma + commentKarma;
-    final avatarColor = parseHexColor(user.avatarColor) ?? Colors.deepOrange;
+    final avatarColor =
+        parseHexColor(user.avatarColor) ?? theme.colorScheme.primary;
 
     return DefaultTabController(
       length: 3,
@@ -177,17 +178,17 @@ class ProfileScreen extends ConsumerWidget {
                                             vertical: 2,
                                           ),
                                           decoration: BoxDecoration(
-                                            color:
-                                                Colors.deepOrange.withAlpha(35),
+                                            color: theme.colorScheme.primary
+                                                .withAlpha(32),
                                             borderRadius:
                                                 BorderRadius.circular(6),
                                           ),
                                           child: Text(
                                             strings.adminBadge,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 10,
                                               fontWeight: FontWeight.bold,
-                                              color: Colors.deepOrange,
+                                              color: theme.colorScheme.primary,
                                             ),
                                           ),
                                         ),
@@ -216,7 +217,7 @@ class ProfileScreen extends ConsumerWidget {
                                 label: strings.totalKarma,
                                 value: '$totalKarma',
                                 icon: Icons.arrow_upward_rounded,
-                                color: Colors.deepOrange,
+                                color: theme.colorScheme.primary,
                                 isDark: isDark,
                               ),
                             ),
@@ -334,9 +335,9 @@ class ProfileScreen extends ConsumerWidget {
                                 statusLabel: strings.statusLabel(post.status),
                                 trailing: IconButton(
                                   tooltip: strings.removeBookmarkTooltip,
-                                  icon: const Icon(
+                                  icon: Icon(
                                     Icons.bookmark_rounded,
-                                    color: Colors.deepOrange,
+                                    color: theme.colorScheme.primary,
                                   ),
                                   onPressed: () => ref
                                       .read(bookmarksProvider.notifier)

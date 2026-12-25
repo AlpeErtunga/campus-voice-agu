@@ -55,7 +55,7 @@ class _SplashScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.campaign_rounded, size: 56, color: Colors.deepOrange),
+            Icon(Icons.campaign_rounded, size: 56, color: AppTheme.aguRed),
             SizedBox(height: 16),
             CircularProgressIndicator(),
           ],

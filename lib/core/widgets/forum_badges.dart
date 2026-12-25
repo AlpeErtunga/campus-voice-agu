@@ -194,20 +194,21 @@ class GuidelinesBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = Theme.of(context).colorScheme.primary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.deepOrange.withAlpha(isDark ? 30 : 18),
+        color: primary.withAlpha(isDark ? 30 : 18),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.deepOrange.withAlpha(60)),
+        border: Border.all(color: primary.withAlpha(60)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
+          Icon(
             Icons.shield_outlined,
             size: 16,
-            color: Colors.deepOrange,
+            color: primary,
           ),
           const SizedBox(width: 8),
           Expanded(

@@ -44,7 +44,8 @@ class MessageCard extends ConsumerWidget {
       authorName: message.author,
     );
     final canDelete = currentUser.isAdmin || isAuthor;
-    final avatarColor = parseHexColor(message.authorAvatar) ?? Colors.deepOrange;
+    final avatarColor =
+        parseHexColor(message.authorAvatar) ?? theme.colorScheme.primary;
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -148,9 +149,9 @@ class MessageCard extends ConsumerWidget {
                             value: 'status',
                             child: Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.sync_alt_rounded,
-                                  color: Colors.deepOrange,
+                                  color: theme.colorScheme.primary,
                                   size: 18,
                                 ),
                                 const SizedBox(width: 8),
@@ -298,7 +299,7 @@ class MessageCard extends ConsumerWidget {
                   Container(
                     decoration: BoxDecoration(
                       color: message.userVote != 0
-                          ? Colors.deepOrange.withAlpha(24)
+                          ? theme.colorScheme.primary.withAlpha(24)
                           : (isDark
                               ? Colors.grey.shade900
                               : Colors.grey.shade100),
@@ -320,7 +321,7 @@ class MessageCard extends ConsumerWidget {
                                 : Icons.arrow_upward_outlined,
                             size: 16,
                             color: message.userVote == 1
-                                ? Colors.deepOrange
+                                ? theme.colorScheme.primary
                                 : (isDark
                                     ? Colors.grey.shade400
                                     : Colors.grey.shade700),
@@ -333,7 +334,7 @@ class MessageCard extends ConsumerWidget {
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
                             color: message.userVote == 1
-                                ? Colors.deepOrange
+                                ? theme.colorScheme.primary
                                 : (message.userVote == -1
                                     ? Colors.indigo
                                     : (isDark
@@ -428,7 +429,7 @@ class MessageCard extends ConsumerWidget {
                           : Icons.bookmark_border_rounded,
                       size: 19,
                       color: isBookmarked
-                          ? Colors.deepOrange
+                          ? theme.colorScheme.primary
                           : (isDark
                               ? Colors.grey.shade400
                               : Colors.grey.shade700),

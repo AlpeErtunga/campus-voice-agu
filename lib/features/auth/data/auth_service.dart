@@ -22,7 +22,7 @@ class SignUpResult {
 }
 
 const List<String> kAvatarColorPalette = [
-  '#FF5722',
+  '#D1242A',
   '#2196F3',
   '#009688',
   '#9C27B0',

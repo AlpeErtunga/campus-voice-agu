@@ -378,9 +378,9 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                     value: 'status',
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.sync_alt_rounded,
-                          color: Colors.deepOrange,
+                          color: Theme.of(context).colorScheme.primary,
                           size: 18,
                         ),
                         const SizedBox(width: 8),
@@ -649,7 +649,7 @@ class _PostHeaderSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final avatarColor =
-        parseHexColor(message.authorAvatar) ?? Colors.deepOrange;
+        parseHexColor(message.authorAvatar) ?? theme.colorScheme.primary;
 
     return Padding(
       padding: const EdgeInsets.all(16.0),
@@ -793,7 +793,7 @@ class _PostHeaderSection extends StatelessWidget {
               Container(
                 decoration: BoxDecoration(
                   color: message.userVote != 0
-                      ? Colors.deepOrange.withAlpha(24)
+                      ? theme.colorScheme.primary.withAlpha(24)
                       : (isDark ? Colors.grey.shade900 : Colors.grey.shade100),
                   borderRadius: BorderRadius.circular(20),
                 ),
@@ -811,7 +811,7 @@ class _PostHeaderSection extends StatelessWidget {
                             : Icons.arrow_upward_outlined,
                         size: 17,
                         color: message.userVote == 1
-                            ? Colors.deepOrange
+                            ? theme.colorScheme.primary
                             : (isDark
                                 ? Colors.grey.shade400
                                 : Colors.grey.shade700),
@@ -824,7 +824,7 @@ class _PostHeaderSection extends StatelessWidget {
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
                         color: message.userVote == 1
-                            ? Colors.deepOrange
+                            ? theme.colorScheme.primary
                             : (message.userVote == -1
                                 ? Colors.indigo
                                 : (isDark
@@ -862,7 +862,7 @@ class _PostHeaderSection extends StatelessWidget {
                       : Icons.bookmark_border_rounded,
                   size: 20,
                   color: isBookmarked
-                      ? Colors.deepOrange
+                      ? theme.colorScheme.primary
                       : (isDark ? Colors.grey.shade400 : Colors.grey.shade700),
                 ),
                 onPressed: onBookmarkTap,

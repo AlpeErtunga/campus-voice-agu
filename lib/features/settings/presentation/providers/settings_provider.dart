@@ -8,7 +8,7 @@ class SettingsState {
   final AppLanguage language;
 
   const SettingsState({
-    this.themeMode = ThemeMode.system,
+    this.themeMode = ThemeMode.light,
     this.language = AppLanguage.en,
   });
 
@@ -40,7 +40,7 @@ class SettingsNotifier extends Notifier<SettingsState> {
 
     final themeMode = ThemeMode.values.firstWhere(
       (m) => m.name == themeName,
-      orElse: () => ThemeMode.system,
+      orElse: () => ThemeMode.light,
     );
     final language = AppLanguage.fromCode(langCode);
 

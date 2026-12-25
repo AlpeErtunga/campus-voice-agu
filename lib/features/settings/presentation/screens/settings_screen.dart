@@ -77,7 +77,8 @@ class SettingsScreen extends ConsumerWidget {
             runSpacing: 12,
             alignment: WrapAlignment.center,
             children: kAvatarColorPalette.map((hex) {
-              final color = parseHexColor(hex) ?? Colors.deepOrange;
+              final color =
+                  parseHexColor(hex) ?? Theme.of(dialogContext).colorScheme.primary;
               final isSelected = hex.toUpperCase() == normalizedCurrent;
               return InkWell(
                 key: ValueKey('avatar_color_$hex'),
@@ -154,7 +155,8 @@ class SettingsScreen extends ConsumerWidget {
     final auth = ref.watch(authProvider);
     final user = auth.user;
     final theme = Theme.of(context);
-    final avatarColor = parseHexColor(user.avatarColor) ?? Colors.deepOrange;
+    final avatarColor =
+        parseHexColor(user.avatarColor) ?? theme.colorScheme.primary;
 
     return Scaffold(
       appBar: AppBar(
@@ -270,9 +272,9 @@ class SettingsScreen extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: ListTile(
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.admin_panel_settings_outlined,
-                    color: Colors.deepOrange,
+                    color: theme.colorScheme.primary,
                   ),
                   title: Text(
                     strings.moderationPanel,
@@ -306,9 +308,9 @@ class SettingsScreen extends ConsumerWidget {
                 child: Column(
                   children: [
                     ListTile(
-                      leading: const Icon(
+                      leading: Icon(
                         Icons.dataset_outlined,
-                        color: Colors.deepOrange,
+                        color: theme.colorScheme.primary,
                       ),
                       title: Text(strings.loadSampleAguData),
                       subtitle: Text(
@@ -413,15 +415,16 @@ class SettingsScreen extends ConsumerWidget {
                                     vertical: 2,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: Colors.deepOrange.withAlpha(35),
+                                    color: theme.colorScheme.primary
+                                        .withAlpha(32),
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
                                     strings.adminBadge,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
-                                      color: Colors.deepOrange,
+                                      color: theme.colorScheme.primary,
                                     ),
                                   ),
                                 ),

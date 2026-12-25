@@ -65,7 +65,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         return AlertDialog(
           title: Row(
             children: [
-              const Icon(Icons.shield_outlined, color: Colors.deepOrange),
+              Icon(
+                Icons.shield_outlined,
+                color: Theme.of(context).colorScheme.primary,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(

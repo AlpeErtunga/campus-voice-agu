@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/color_utils.dart';
 import '../../../../core/widgets/forum_badges.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
@@ -29,7 +30,7 @@ class CommentTreeTile extends ConsumerWidget {
   });
 
   static const List<Color> _threadColors = [
-    Colors.deepOrange,
+    AppTheme.aguRed,
     Colors.blue,
     Colors.teal,
     Colors.purple,
@@ -251,7 +252,7 @@ class CommentTreeTile extends ConsumerWidget {
                             : Icons.arrow_upward_outlined,
                         size: 15,
                         color: comment.isLiked
-                            ? Colors.deepOrange
+                            ? theme.colorScheme.primary
                             : (isDark
                                 ? Colors.grey.shade400
                                 : Colors.grey.shade600),
@@ -263,7 +264,7 @@ class CommentTreeTile extends ConsumerWidget {
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: comment.isLiked
-                              ? Colors.deepOrange
+                              ? theme.colorScheme.primary
                               : (isDark
                                   ? Colors.grey.shade400
                                   : Colors.grey.shade700),
@@ -397,10 +398,10 @@ class _CollapsedHeader extends StatelessWidget {
         ),
         child: Row(
           children: [
-            const Icon(
+            Icon(
               Icons.add_circle_outline_rounded,
               size: 15,
-              color: Colors.deepOrange,
+              color: Theme.of(context).colorScheme.primary,
             ),
             const SizedBox(width: 6),
             Text(

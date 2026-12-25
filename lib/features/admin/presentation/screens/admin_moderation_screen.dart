@@ -221,7 +221,8 @@ class _AdminModerationScreenState extends ConsumerState<AdminModerationScreen> {
                                                   ),
                                                   decoration: BoxDecoration(
                                                     color: (isPost
-                                                            ? Colors.deepOrange
+                                                            ? theme.colorScheme
+                                                                .primary
                                                             : Colors.indigo)
                                                         .withAlpha(30),
                                                     borderRadius:
@@ -238,7 +239,8 @@ class _AdminModerationScreenState extends ConsumerState<AdminModerationScreen> {
                                                       fontWeight:
                                                           FontWeight.bold,
                                                       color: isPost
-                                                          ? Colors.deepOrange
+                                                          ? theme.colorScheme
+                                                              .primary
                                                           : Colors.indigo,
                                                     ),
                                                   ),
@@ -379,7 +381,7 @@ class _AdminModerationScreenState extends ConsumerState<AdminModerationScreen> {
                                         profile.role == 'admin';
                                     final avatarColor =
                                         parseHexColor(profile.avatarColor) ??
-                                            Colors.deepOrange;
+                                            theme.colorScheme.primary;
 
                                     return Card(
                                       margin: const EdgeInsets.only(bottom: 8),
@@ -424,17 +426,19 @@ class _AdminModerationScreenState extends ConsumerState<AdminModerationScreen> {
                                                   vertical: 2,
                                                 ),
                                                 decoration: BoxDecoration(
-                                                  color: Colors.deepOrange
-                                                      .withAlpha(35),
+                                                  color: theme
+                                                      .colorScheme.primary
+                                                      .withAlpha(32),
                                                   borderRadius:
                                                       BorderRadius.circular(6),
                                                 ),
                                                 child: Text(
                                                   strings.adminBadge,
-                                                  style: const TextStyle(
+                                                  style: TextStyle(
                                                     fontSize: 10,
                                                     fontWeight: FontWeight.bold,
-                                                    color: Colors.deepOrange,
+                                                    color: theme
+                                                        .colorScheme.primary,
                                                   ),
                                                 ),
                                               ),
